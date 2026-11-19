@@ -1,12 +1,14 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
-  Card, Tabs, Tag, Spin, Button, Space, Row, Col, Divider, Grid, Typography, Tooltip, Descriptions, Alert, Switch, App,
+  Card, Tabs, Tag, Spin, Button, Space, Row, Col, Divider, Grid, Typography, Tooltip, Descriptions, Alert, Switch, App, Modal,
 } from 'antd';
 import {
   LockFilled,
   HistoryOutlined,
   FileTextOutlined,
+  EyeOutlined,
+  PrinterOutlined,
 } from '@ant-design/icons';
 import DetalleToolbar from '../../components/DetalleToolbar';
 import { useAuthStore } from '../../stores/authStore';
@@ -28,6 +30,9 @@ import { getMonedaPorCodigo, getMonedaSucursalActiva } from '../../utils/moneda'
 import { ESTADO_DOCUMENTO_MAP, toEstadoNum, toPeriodoNum } from '../../utils/estadoDocumento';
 import ErrorDetalle from '../../components/ErrorDetalle';
 import type { TransaccionDTO } from '../../types/transaccion';
+import { cuentaBancariaApi } from '../../api/cuentaBancariaApi';
+import { reporteChequePopularApi } from '../../api/reporteChequePopularApi';
+import type { ReporteChequePopularDTO } from '../../types/reporteChequePopular';
 
 const { Text } = Typography;
 
@@ -105,6 +110,9 @@ const TransaccionBancariaDetalle: React.FC = () => {
   const [loadingError, setLoadingError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalAnularOpen, setModalAnularOpen] = useState(false);
+  const [modalChequeOpen, setModalChequeOpen] = useState(false);
+  const [esChequePopular, setEsChequePopular] = useState(false);
+  const [imprimiendoCheque, setImprimiendoCheque] = useState(false);
   const monedaDefault = getMonedaSucursalActiva();
   const [mostrandoReverso, setMostrandoReverso] = useState(false);
   const [reversoData, setReversoData] = useState<any>(null);
@@ -192,6 +200,94 @@ const TransaccionBancariaDetalle: React.FC = () => {
         setLoadingError(true);
       })
   }, [id, sucursalActiva, setPageTitleOverride]);
+
+  // === Cheque de Banco Popular ===
+  // El formato de cheque Popular solo aplica a documentos de tipo Cheque (CHK) cuya
+  // cuenta bancaria pertenezca al Banco Popular. Los demas conservan el reporte anterior.
+  useEffect(() => {
+    const documento = rawData;
+    if (!documento) {
+      setEsChequePopular(false);
+      return;
+    }
+
+    const tipo = String(
+      (documento.documento?.codigo || documento.codigoTipo || documento.tipoDocumento || '')
+    ).trim().toUpperCase();
+    const cuenta = documento.ctaBancaria || '';
+
+    if (tipo !== 'CHK' || !cuenta) {
+      setEsChequePopular(false);
+      return;
+    }
+
+    let cancelado = false;
+    cuentaBancariaApi.obtenerPorId(sucursalActiva, cuenta)
+      .then((res) => {
+        if (cancelado) return;
+        const codigoBanco = (res?.codigoBanco || '').trim();
+        const banco = (res?.banco || '').toUpperCase();
+        setEsChequePopular(codigoBanco === '001' || banco.includes('POPULAR'));
+      })
+      .catch(() => {
+        if (!cancelado) setEsChequePopular(false);
+      });
+
+    return () => { cancelado = true; };
+  }, [rawData, sucursalActiva]);
+
+  /** Mensaje de error del backend cuando la respuesta viene como Blob. */
+  const mensajeErrorBlob = async (err: any, fallback: string): Promise<string> => {
+    const cuerpo = err?.response?.data;
+    if (cuerpo instanceof Blob) {
+      try {
+        const texto = await cuerpo.text();
+        if (texto) {
+          const parsed = JSON.parse(texto);
+          if (parsed?.errorMessage) return parsed.errorMessage;
+        }
+      } catch {
+        // Respuesta no JSON: se usa el mensaje generico.
+      }
+    }
+    return extraerMensajeError(err, fallback);
+  };
+
+  /** Vista previa / impresion sobre preimpreso del cheque Popular de este documento. */
+  const imprimirChequePopular = async (accion: 'vista-previa' | 'imprimir') => {
+    if (!rawData) return;
+
+    setImprimiendoCheque(true);
+    try {
+      const payload: ReporteChequePopularDTO = {
+        id: rawData.id ?? 0,
+        fechaDocumento: rawData.fechaDocumento || '',
+        tipoDocumento: rawData.documento?.codigo || rawData.codigoTipo || 'CHK',
+        noDocumento: rawData.noDocumento || '',
+        codigoEntidad: rawData.codigoEntidad || '',
+        nombreEntidad: rawData.entidad?.nombre || rawData.nombreEntidad || '',
+        ctaBancaria: rawData.ctaBancaria || '',
+        concepto: rawData.concepto?.nombre || '',
+        referencia: rawData.referencia || '',
+        total: rawData.total || 0,
+        nombreBeneficiario: rawData.nombreBeneficiario || '',
+        montoEnLetras: '',
+        estado: rawData.estado ?? 0,
+        notas: rawData.nota || '',
+      };
+
+      const blob = accion === 'vista-previa'
+        ? await reporteChequePopularApi.vistaPrevia(sucursalActiva, payload)
+        : await reporteChequePopularApi.imprimir(sucursalActiva, payload);
+
+      window.open(URL.createObjectURL(blob), '_blank');
+      setModalChequeOpen(false);
+    } catch (err: any) {
+      message.error(await mensajeErrorBlob(err, 'Error al generar el cheque de Banco Popular'));
+    } finally {
+      setImprimiendoCheque(false);
+    }
+  };
 
   // === Handlers de estado ===
   const handleDesaplicar = async () => {
@@ -339,6 +435,11 @@ const TransaccionBancariaDetalle: React.FC = () => {
         onDesaplicar={handleDesaplicar}
         showImprimir={true}
         onImprimir={async () => {
+          if (esChequePopular) {
+            setModalChequeOpen(true);
+            return;
+          }
+
           const payload: any = {
             id: parseInt(id || '0'),
             fechaDocumento: rawData?.fechaDocumento || '',
@@ -579,6 +680,39 @@ const TransaccionBancariaDetalle: React.FC = () => {
         fechaDocumento={rawData?.fechaDocumento || ''}
         periodoCerrado={esCerrado}
       />
+
+      <Modal
+        open={modalChequeOpen}
+        title="Cheque de Banco Popular"
+        onCancel={() => setModalChequeOpen(false)}
+        footer={null}
+        width={420}
+        destroyOnClose
+      >
+        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+          <Button
+            block
+            icon={<EyeOutlined />}
+            loading={imprimiendoCheque}
+            onClick={() => imprimirChequePopular('vista-previa')}
+          >
+            Vista previa del cheque
+          </Button>
+          <Button
+            block
+            type="primary"
+            icon={<PrinterOutlined />}
+            loading={imprimiendoCheque}
+            onClick={() => imprimirChequePopular('imprimir')}
+          >
+            Imprimir sobre papel preimpreso
+          </Button>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            La vista previa incluye el fondo del cheque y el numero. La impresion sobre papel
+            preimpreso solo lleva fecha, beneficiario e importes.
+          </Text>
+        </Space>
+      </Modal>
     </div>
   );
 };
