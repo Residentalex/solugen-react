@@ -207,6 +207,7 @@ const construirCierreImpresion = (
     const items = Array.isArray(acquirer?.data) ? acquirer.data : [];
     if (items.length === 0) return;
 
+    const inicioGrupo = detalle.length;
     const lote = loteCierre(acquirer.batchNumber ?? items[0]?.batchNumber);
     const host = marcaCierre(items[0]?.issuerName || items[0]?.acquirerName || acquirer.acquirerName);
 
@@ -238,6 +239,14 @@ const construirCierreImpresion = (
       if (!terminalId && item.terminalId) terminalId = String(item.terminalId);
       if (!primeraFecha && fechaTexto) primeraFecha = fechaTexto;
     });
+
+    // Total del lote en el ultimo item del grupo (lo imprime la plantilla).
+    const totalLote = detalle.slice(inicioGrupo).reduce((suma, d) => suma + d.monto, 0);
+    const ultimo = detalle[detalle.length - 1];
+    if (ultimo) {
+      ultimo.totalLote = totalLote;
+      ultimo.totalLoteTexto = montoCierre(totalLote);
+    }
   });
 
   const anulaciones = detalle.filter((d) => d.tipo === 'VENTA ANULADA');

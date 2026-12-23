@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect } from 'react';
 import {
   Modal, Steps, Divider, Typography, Button, Space, DatePicker,
-  Descriptions, Alert, Tooltip, Input,
+  Descriptions, Alert, Tooltip, Input, Radio,
 } from 'antd';
 import {
   CalendarOutlined,
@@ -33,11 +33,13 @@ const STEPS_ITEMS = [
 interface ModalAnularProps {
   open: boolean;
   onClose: () => void;
-  onConfirm: (data: { fecha: string; motivo: string }) => Promise<void>;
+  onConfirm: (data: { fecha: string; motivo: string; recrearAsientos?: boolean }) => Promise<void>;
   documento: string;
   fechaDocumento: string;
   fechaMinima?: string;
   periodoCerrado?: boolean;
+  /** Período cerrado pero sin fecha de cierre cargada: no se puede validar ninguna fecha. */
+  periodoCerradoSinCierre?: boolean;
 }
 
 // Opciones de fecha
@@ -99,6 +101,7 @@ const ModalAnular: React.FC<ModalAnularProps> = ({
   fechaDocumento,
   fechaMinima,
   periodoCerrado = false,
+  periodoCerradoSinCierre = false,
 }) => {
   const [paso, setPaso] = useState<1 | 2 | 3>(1);
   const [opcionFecha, setOpcionFecha] = useState<OpcionFecha | null>(null);
@@ -106,6 +109,7 @@ const ModalAnular: React.FC<ModalAnularProps> = ({
   const [opcionMotivo, setOpcionMotivo] = useState<string | null>(null);
   const [motivoLibre, setMotivoLibre] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [recrearAsientos, setRecrearAsientos] = useState(false);
 
   // Estados hover para las option cards
   const [hoveredFecha, setHoveredFecha] = useState<OpcionFecha | null>(null);
@@ -122,6 +126,7 @@ const ModalAnular: React.FC<ModalAnularProps> = ({
       setSubmitting(false);
       setHoveredFecha(null);
       setHoveredMotivo(null);
+      setRecrearAsientos(false);
     }
   }, [open]);
 
@@ -129,6 +134,19 @@ const ModalAnular: React.FC<ModalAnularProps> = ({
   const hoy = dayjs();
   const fechaDocDayjs = dayjs(fechaDocumento);
   const fechaMinDayjs = fechaMinima ? dayjs(fechaMinima) : undefined;
+
+  // Cierre futuro: hoy es anterior a la fecha mínima permitida, por lo que no
+  // existe ninguna fecha de anulación válida (ni hoy, ni el documento, ni otra).
+  const hoyEsInvalido = !!(fechaMinDayjs && hoy.isBefore(fechaMinDayjs, 'day'));
+
+  // Sin fecha de cierre cargada (período cerrado) no se puede validar ninguna
+  // fecha: se trata igual que un cierre futuro.
+  const sinFechaValida = hoyEsInvalido || periodoCerradoSinCierre;
+
+  // Valida el rango [fechaMinima, hoy] para una fecha concreta. Cubre también el
+  // tecleo manual en el DatePicker, que `disabledDate` no filtra.
+  const fechaFueraDeRango = (f: Dayjs): boolean =>
+    (!!fechaMinDayjs && f.isBefore(fechaMinDayjs, 'day')) || f.isAfter(hoy, 'day');
 
   const fechaSeleccionada: Dayjs | null = opcionFecha === 'hoy'
     ? hoy
@@ -152,8 +170,10 @@ const ModalAnular: React.FC<ModalAnularProps> = ({
       : true
     : false;
 
-  const pasoFechaValido = opcionFecha !== null && (
-    opcionFecha !== 'otra' || (fechaPersonalizada !== null)
+  const pasoFechaValido = !sinFechaValida && opcionFecha !== null && (
+    opcionFecha === 'hoy'
+    || opcionFecha === 'documento'
+    || (!!fechaPersonalizada && !fechaFueraDeRango(fechaPersonalizada))
   );
 
   // ===== Handlers =====
@@ -182,11 +202,12 @@ const ModalAnular: React.FC<ModalAnularProps> = ({
 
   const handleConfirm = async () => {
     if (!fechaSeleccionada || !opcionMotivo) return;
+    if (sinFechaValida || fechaFueraDeRango(fechaSeleccionada)) return;
     setSubmitting(true);
     try {
       const motivoFinal = esOtrosMotivos ? motivoLibre.trim() : opcionMotivo;
       const fechaStr = formatFechaOutput(fechaSeleccionada.toDate());
-      await onConfirm({ fecha: fechaStr, motivo: motivoFinal });
+      await onConfirm({ fecha: fechaStr, motivo: motivoFinal, recrearAsientos });
       onClose();
     } finally {
       setSubmitting(false);
@@ -275,12 +296,36 @@ const ModalAnular: React.FC<ModalAnularProps> = ({
         <Text strong>Selecciona la fecha de anulación:</Text>
       </div>
 
+      {hoyEsInvalido && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="No hay fecha de anulación disponible"
+          description="La fecha mínima permitida (cierre contable + 1 día) es posterior a hoy. Revise la configuración de cierre contable."
+        />
+      )}
+
+      {periodoCerradoSinCierre && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="No se pudo determinar la fecha de cierre de la sucursal. No es posible anular desde aquí."
+        />
+      )}
+
       {renderFechaCard(
         'hoy',
         <CalendarOutlined />,
         'Fecha del Día',
         `Hoy, ${hoy.format('DD/MM/YYYY')}`,
-        false,
+        sinFechaValida,
+        periodoCerradoSinCierre
+          ? 'No se pudo determinar la fecha de cierre de la sucursal'
+          : hoyEsInvalido
+            ? 'La fecha de hoy es anterior a la fecha mínima de anulación'
+            : undefined,
       )}
 
       {renderFechaCard(
@@ -389,6 +434,38 @@ const ModalAnular: React.FC<ModalAnularProps> = ({
         </Descriptions.Item>
         <Descriptions.Item label="Motivo">{getMotivoLegible()}</Descriptions.Item>
       </Descriptions>
+
+      {!periodoCerrado && !periodoCerradoSinCierre && (
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ marginBottom: 8 }}>
+            <Text strong>¿Qué hacer con los asientos contables?</Text>
+          </div>
+          <Radio.Group
+            value={recrearAsientos ? 'recrear' : 'anular'}
+            onChange={(e) => setRecrearAsientos(e.target.value === 'recrear')}
+            style={{ width: '100%' }}
+          >
+            <Space direction="vertical" style={{ width: '100%' }}>
+              <Radio value="anular" style={{ display: 'flex', alignItems: 'flex-start' }}>
+                <div>
+                  <div style={{ fontWeight: 500 }}>Anular asientos</div>
+                  <div className="paces-text-secondary" style={{ fontSize: 12 }}>
+                    Borra los asientos del documento original y del reverso.
+                  </div>
+                </div>
+              </Radio>
+              <Radio value="recrear" style={{ display: 'flex', alignItems: 'flex-start' }}>
+                <div>
+                  <div style={{ fontWeight: 500 }}>Recrear asientos</div>
+                  <div className="paces-text-secondary" style={{ fontSize: 12 }}>
+                    Conserva o regenera los asientos del documento original y del reverso.
+                  </div>
+                </div>
+              </Radio>
+            </Space>
+          </Radio.Group>
+        </div>
+      )}
 
       <Alert
         message="Esta acción no se puede deshacer."

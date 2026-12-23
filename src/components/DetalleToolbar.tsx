@@ -174,7 +174,7 @@ const DetalleToolbar: React.FC<DetalleToolbarProps> = ({
       : []),
 
     // Anular (destructiva)
-    ...((revisado !== true && estadoNum !== 3 && periodoNum !== 6 && onAnular)
+    ...((revisado !== true && estadoNum !== 3 && onAnular)
       ? [{
           key: 'anular',
           label: 'Anular',

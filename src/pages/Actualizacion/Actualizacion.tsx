@@ -6,10 +6,10 @@ import { appActualizacionApi } from '../../api/appActualizacionApi';
 import type { AppEstadoDTO } from '../../types/appActualizacion';
 import TarjetaApp from './TarjetaApp';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 /** Apps que se publican desde esta pantalla. */
-const APPS = ['AGENTE', 'CAJA'] as const;
+const APPS = ['AGENTE', 'CAJA', 'GenMobile', 'GenMobileDesktop'] as const;
 
 const mensajeError = (err: unknown, porDefecto: string): string => {
   const respuesta = (err as { response?: { data?: { errorMessage?: string } } })?.response;
@@ -44,7 +44,7 @@ const Actualizacion: React.FC = () => {
   return (
     <>
       <Card
-        className="paces-card-erp"
+        className="paces-card-erp paces-card-erp-padded"
         style={{ borderRadius: 8, overflow: 'hidden' }}
       >
         <div
@@ -56,14 +56,9 @@ const Actualizacion: React.FC = () => {
             padding: '4px 0',
           }}
         >
-          <div>
-            <Title level={4} style={{ margin: 0 }}>
-              Actualizaciones
-            </Title>
-            <Text type="secondary">
-              Publica nuevas versiones del agente y de la caja.
-            </Text>
-          </div>
+          <Text type="secondary">
+            Publica nuevas versiones del agente, de la caja y del handheld.
+          </Text>
           <div style={{ flex: 1 }} />
           <Button
             icon={<ReloadOutlined />}
@@ -93,19 +88,19 @@ const Actualizacion: React.FC = () => {
         type="info"
         showIcon
         message="Publicar no instala en los equipos"
-        description="El binario y la version quedan en el servidor. Cada equipo aplica la actualizacion desde su boton Buscar actualizaciones (el agente en la bandeja y la caja en su pantalla de configuracion)."
+        description="El binario y la version quedan en el servidor. Cada equipo aplica la actualizacion desde su propio boton Buscar actualizaciones: el agente en la bandeja, la caja en su pantalla de configuracion y el handheld desde su app."
       />
 
       <Spin spinning={isLoading}>
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           {APPS.map((nombre) => {
-            const estado = porNombre.get(nombre);
+            const estado = porNombre.get(nombre.toUpperCase());
             return (
-              <Col xs={24} xl={12} key={nombre}>
+              <Col xs={24} md={12} xxl={6} key={nombre} style={{ display: 'flex' }}>
                 {estado ? (
                   <TarjetaApp estado={estado} onPublicado={cargar} />
                 ) : (
-                  <Card className="paces-card-erp" style={{ borderRadius: 8, height: '100%' }}>
+                  <Card className="paces-card-erp paces-card-erp-padded" style={{ borderRadius: 8, height: '100%', width: '100%' }}>
                     <Empty
                       description={`${nombre} no esta registrada en la tabla APP del Consolidado`}
                     />

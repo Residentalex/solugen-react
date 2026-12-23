@@ -204,6 +204,7 @@ const FacturaSuplidorFormulario: React.FC = () => {
   const { screenCode, documentCode } = useScreenConfig('FRDE');
   const documentoConfig = useDocumentoConfig(sucursalActiva, documentCode);
   const monedaDefault = getMonedaSucursalActiva();
+  const navigationConfirmedRef = useFormularioNavigation();
 
   // ===== States =====
   const [loading, setLoading] = useState(false);
@@ -505,6 +506,7 @@ const FacturaSuplidorFormulario: React.FC = () => {
         const msg = err?.response?.data?.errorMessage || 'Error al cargar el documento';
         message.error(msg);
         setLoadingError(true);
+        navigationConfirmedRef.current = true;
         navigate('/FRDE', { replace: true });
       })
       .finally(() => setLoading(false));
@@ -623,6 +625,7 @@ const FacturaSuplidorFormulario: React.FC = () => {
         setEditingField(null);
         setDetallesModificados(false);
         if (mode === 'crear') {
+          navigationConfirmedRef.current = true;
           navigate('/FRDE', { replace: true });
         } else {
           if (id) {
@@ -682,6 +685,7 @@ const FacturaSuplidorFormulario: React.FC = () => {
               })
               .finally(() => setLoading(false));
           }
+          navigationConfirmedRef.current = true;
           navigate(`/FRDE/${id}`, { replace: true });
         }
       },
@@ -863,10 +867,12 @@ const FacturaSuplidorFormulario: React.FC = () => {
       if (mode === 'crear') {
         const result = await facturaSuplidorApi.crear(sucursalActiva, dto);
         message.success('Factura de suplidor creada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/FRDE/${result.id}`, { replace: true });
       } else {
         await facturaSuplidorApi.actualizar(sucursalActiva, dto);
         message.success('Factura de suplidor actualizada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/FRDE/${id}`, { replace: true });
       }
     } catch (err: any) {

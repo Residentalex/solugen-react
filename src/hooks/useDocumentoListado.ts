@@ -111,6 +111,7 @@ export function useDocumentoListado<T extends { id: number; documento?: string }
           salto: (pagina - 1) * filas,
           desde,
           hasta,
+          estado: f.estado,
 documento: busqueda,
            nCF: busqueda,
            concepto: busqueda,

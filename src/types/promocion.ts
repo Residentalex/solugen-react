@@ -70,3 +70,11 @@ export interface PromocionCatalogoGrupoDTO {
   nivel: number;
   productos: number;
 }
+
+// Conteo de cupones de una promoción. El ID de HOFERTA se recicla entre ediciones,
+// así que se separa lo histórico (todos los cupones con ese DOC_REF) de lo vigente
+// (emitido dentro de FECHACI..FECHACF de la edición actual).
+export interface PromocionCuponesDTO {
+  vigentes: number;
+  historicos: number;
+}

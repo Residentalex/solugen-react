@@ -60,6 +60,8 @@ interface DocumentListadoLayoutProps<T> {
 
   extraFooter?: React.ReactNode;
   emptyText?: React.ReactNode;
+  /** Pestañas opcionales renderizadas dentro del Card, arriba del toolbar. */
+  tabs?: React.ReactNode;
 }
 
 function DocumentListadoLayout<T extends { id?: number | string }>(
@@ -73,6 +75,7 @@ function DocumentListadoLayout<T extends { id?: number | string }>(
     toolbarProps,
     extraFooter,
     emptyText,
+    tabs,
   } = props;
 
   const contenedorRef = React.useRef<HTMLDivElement>(null);
@@ -107,9 +110,10 @@ function DocumentListadoLayout<T extends { id?: number | string }>(
         className="paces-card-erp"
         style={{ borderRadius: 8, overflow: 'hidden' }}
       >
-        {toolbarProps && (
+        {(tabs || toolbarProps) && (
           <div style={{ padding: '16px 24px 0' }}>
-            <DocumentListadoToolbar {...toolbarProps} />
+            {tabs}
+            {toolbarProps && <DocumentListadoToolbar {...toolbarProps} />}
           </div>
         )}
 

@@ -48,7 +48,11 @@ export const generadorOrcApi = {
   },
 
   obtenerDatosAnteriores: async (sucursal: number, codigos: string[]): Promise<DatosAnterioresORCDTO[]> => {
-    const { data } = await apiClient.post<ApiResponse<DatosAnterioresORCDTO[]>>(`${BASE}/${sucursal}/datosAnterioresORC`, codigos);
+    const { data } = await apiClient.post<ApiResponse<DatosAnterioresORCDTO[]>>(
+      `${BASE}/${sucursal}/datosAnterioresORC`,
+      codigos,
+      { timeout: 60000 }
+    );
     return data.data;
   },
 

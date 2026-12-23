@@ -503,7 +503,8 @@ const AsientoContableFormulario: React.FC = () => {
         navigationConfirmedRef.current = true;
         navigate(`/FAsientoContable/${result.id}`, { replace: true });
       } else {
-        await transaccionApi.actualizar(sucursalActiva, dto);
+        // Pantalla administrativa: permite editar documentos ya aplicados (el backend valida el permiso).
+        await transaccionApi.actualizar(sucursalActiva, dto, true);
         message.success('Asiento contable actualizado exitosamente');
         navigationConfirmedRef.current = true;
         navigate(`/FAsientoContable/${id}`, { replace: true });

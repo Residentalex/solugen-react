@@ -679,10 +679,19 @@ const ProcesableAjuste: React.FC<ProcesableAjusteProps> = ({
 
     const cantidadConteos = usandoLineas ? 1 : inventIds.length;
 
-    const Linea = ({ etiqueta, items }: { etiqueta: string; items: number }) => (
+    const ResumenDocumentos = ({
+      etiqueta,
+      lineas,
+      documentos,
+    }: {
+      etiqueta: string;
+      lineas: number;
+      documentos: number;
+    }) => (
       <Text>
-        <Text strong>{etiqueta}</Text> con <Text strong>{items}</Text>{' '}
-        {items === 1 ? 'línea' : 'líneas'}
+        <Text strong>{etiqueta}</Text>: <Text strong>{lineas}</Text>{' '}
+        {lineas === 1 ? 'línea' : 'líneas'} →{' '}
+        <Text strong>{documentos}</Text> {documentos === 1 ? 'documento' : 'documentos'}
       </Text>
     );
 
@@ -694,8 +703,21 @@ const ProcesableAjuste: React.FC<ProcesableAjusteProps> = ({
       cancelText: 'Cancelar',
       content: (
         <Space direction="vertical" size={8} style={{ marginTop: 12, width: '100%' }}>
-          <Linea etiqueta="Entrada de Ajuste (EPJ)" items={resumen.entradas.length} />
-          <Linea etiqueta="Salida de Ajuste (SPJ)" items={resumen.salidas.length} />
+          <ResumenDocumentos
+            etiqueta="Entrada de Ajuste (EPJ)"
+            lineas={resumen.entradas.length}
+            documentos={estimacionEntradas}
+          />
+          <ResumenDocumentos
+            etiqueta="Salida de Ajuste (SPJ)"
+            lineas={resumen.salidas.length}
+            documentos={estimacionSalidas}
+          />
+          <Text strong>
+            Se crearán {estimacionEntradas + estimacionSalidas}{' '}
+            {estimacionEntradas + estimacionSalidas === 1 ? 'documento' : 'documentos'} en total,
+            de hasta {maximo} líneas cada uno.
+          </Text>
           <Text type="secondary">
             Los documentos nacen en borrador: el stock no cambia hasta que se aplican desde
             la pantalla de entradas o salidas de almacén.
@@ -709,7 +731,7 @@ const ProcesableAjuste: React.FC<ProcesableAjusteProps> = ({
       ),
       onOk: () => generarAjuste.mutate(),
     });
-  }, [generarAjuste, inventIds.length, isFetching, resumen.conDiferencia, resumen.entradas.length, resumen.salidas.length, usandoLineas]);
+  }, [generarAjuste, inventIds.length, isFetching, resumen.conDiferencia, resumen.entradas.length, resumen.salidas.length, usandoLineas, estimacionEntradas, estimacionSalidas, maximo]);
 
   const volver = useCallback(() => {
     onVolver();
@@ -741,6 +763,23 @@ const ProcesableAjuste: React.FC<ProcesableAjusteProps> = ({
       cancelText: 'Cancelar',
       content: (
         <Space direction="vertical" size={8} style={{ marginTop: 12, width: '100%' }}>
+          <Text>
+            <Text strong>Entrada de Ajuste (EPJ)</Text>: <Text strong>{resumen.entradas.length}</Text>{' '}
+            {resumen.entradas.length === 1 ? 'línea' : 'líneas'} →{' '}
+            <Text strong>{estimacionEntradas}</Text>{' '}
+            {estimacionEntradas === 1 ? 'documento' : 'documentos'}
+          </Text>
+          <Text>
+            <Text strong>Salida de Ajuste (SPJ)</Text>: <Text strong>{resumen.salidas.length}</Text>{' '}
+            {resumen.salidas.length === 1 ? 'línea' : 'líneas'} →{' '}
+            <Text strong>{estimacionSalidas}</Text>{' '}
+            {estimacionSalidas === 1 ? 'documento' : 'documentos'}
+          </Text>
+          <Text strong>
+            Se crearán {estimacionEntradas + estimacionSalidas}{' '}
+            {estimacionEntradas + estimacionSalidas === 1 ? 'documento' : 'documentos'} en total,
+            de hasta {maximo} líneas cada uno.
+          </Text>
           <Text type="secondary">
             Se generarán y <Text strong>aplicarán</Text> la Entrada de Ajuste (EPJ) y la Salida de
             Ajuste (SPJ): el stock <Text strong>sí cambia</Text>.
@@ -759,7 +798,7 @@ const ProcesableAjuste: React.FC<ProcesableAjusteProps> = ({
       ),
       onOk: () => procesarCierre.mutate(),
     });
-  }, [puedeGenerar, procesarCierre, incluirNoContados]);
+  }, [puedeGenerar, procesarCierre, incluirNoContados, resumen.entradas.length, resumen.salidas.length, estimacionEntradas, estimacionSalidas, maximo]);
 
   return (
     <Card
@@ -838,9 +877,8 @@ const ProcesableAjuste: React.FC<ProcesableAjusteProps> = ({
               />
               <Tooltip title="Estimación de documentos a generar según el máximo por documento">
                 <Tag color="processing" style={{ margin: 0 }}>
-                  ~{formatCount(estimacionEntradas)} entrada
-                  {estimacionEntradas === 1 ? '' : 's'} · ~{formatCount(estimacionSalidas)} salida
-                  {estimacionSalidas === 1 ? '' : 's'}
+                  ~{formatCount(estimacionEntradas)} doc. EPJ · ~{formatCount(estimacionSalidas)} doc.
+                  SPJ
                 </Tag>
               </Tooltip>
             </Space>

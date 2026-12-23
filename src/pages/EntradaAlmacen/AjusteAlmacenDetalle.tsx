@@ -1,17 +1,25 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { Alert, Card, Descriptions, Modal, Space, Table, Tag, Typography, message } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, Card, Descriptions, Modal, Space, Spin, Table, Tabs, Tag, Typography, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import { ajusteAlmacenApi, type TipoAjuste } from '../../api/ajusteAlmacenApi';
 import { apiClient } from '../../api/client';
+import { cuentaContableApi } from '../../api/cuentaContableApi';
 import { useAuthStore } from '../../stores/authStore';
+import AsientosContableTable from '../../components/AsientosContableTable';
+import CuentasFaltantesAjusteModal from '../../components/CuentasFaltantesAjusteModal/CuentasFaltantesAjusteModal';
 import DetalleToolbar from '../../components/DetalleToolbar';
 import FechaColumnCell from '../../components/FechaColumnCell';
 import ListadoErrorAlert from '../../components/ListadoErrorAlert';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import type { DetalleMovimientoDTO } from '../../types/notaCredito';
+import type { CuentaContableResumenDTO } from '../../types/contabilidad';
+import type {
+  AsignacionCuentaAjusteDTO,
+  CuentaFaltanteAjusteDTO,
+} from '../../types/ajusteAlmacen';
 import { ordenarLineasPorFamiliaYCodigo } from '../../utils/ordenLineas';
 import {
   extraerMensajeError,
@@ -49,8 +57,15 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
   const [searchParams] = useSearchParams();
   const sucursalActiva = useAuthStore((s) => s.sucursalActiva);
   const usuario = useAuthStore((s) => s.usuario);
+  const queryClient = useQueryClient();
 
   const ajusteId = Number(id);
+
+  // Cuentas de inventario faltantes que se piden antes de postear.
+  const [cuentasFaltantes, setCuentasFaltantes] = useState<CuentaFaltanteAjusteDTO[]>([]);
+  const [cuentasContables, setCuentasContables] = useState<CuentaContableResumenDTO[]>([]);
+  const [modalCuentasOpen, setModalCuentasOpen] = useState(false);
+  const [validandoCuentas, setValidandoCuentas] = useState(false);
 
   // El tipo puede venir por prop (resolver de ruta) o por query.
   const tipoEfectivo = useMemo<TipoAjuste>(() => {
@@ -71,6 +86,9 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
     onSuccess: (aplicado) => {
       message.success(`Documento ${tipoEfectivo}-${aplicado.noDocumento} aplicado.`);
       void refetch();
+      // El listado tiene staleTime global de 5 min: al volver hay que marcarlo
+      // como vencido para que refresque el estado aplicado/no aplicado.
+      void queryClient.invalidateQueries({ queryKey: ['ajustesInventario'] });
     },
     onError: (err) => message.error(extraerMensajeError(err, 'Error al aplicar el ajuste.')),
   });
@@ -80,6 +98,7 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
     onSuccess: (desaplicado) => {
       message.success(`Documento ${tipoEfectivo}-${desaplicado.noDocumento} desaplicado.`);
       void refetch();
+      void queryClient.invalidateQueries({ queryKey: ['ajustesInventario'] });
     },
     onError: (err) => message.error(extraerMensajeError(err, 'Error al desaplicar el ajuste.')),
   });
@@ -89,9 +108,70 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
     onSuccess: (anulado) => {
       message.success(`Documento ${tipoEfectivo}-${anulado.noDocumento} anulado.`);
       void refetch();
+      void queryClient.invalidateQueries({ queryKey: ['ajustesInventario'] });
     },
     onError: (err) => message.error(extraerMensajeError(err, 'Error al anular el ajuste.')),
   });
+
+  const postear = useMutation({
+    mutationFn: (cuentas?: AsignacionCuentaAjusteDTO[]) =>
+      ajusteAlmacenApi.postear(
+        sucursalActiva,
+        tipoEfectivo,
+        ajusteId,
+        usuario?.nombreUsuario,
+        cuentas
+      ),
+    onSuccess: (asientos) => {
+      const cantidad = asientos?.length ?? 0;
+      if (cantidad > 0) {
+        message.success(
+          `Documento posteado: ${cantidad} ${cantidad === 1 ? 'asiento generado' : 'asientos generados'}.`
+        );
+      } else {
+        // Un producto puede tener costo 0: sus líneas no generan asientos, pero
+        // el documento sí queda posteado. No se culpa al tipo ni al concepto.
+        message.success('Documento posteado.');
+      }
+      void refetch();
+      void queryClient.invalidateQueries({ queryKey: ['ajustesInventario'] });
+    },
+    onError: (err) => message.error(extraerMensajeError(err, 'Error al postear el ajuste.')),
+  });
+
+  /**
+   * Antes de postear se consultan las lineas sin cuenta de inventario. Si no
+   * hay ninguna, se postea directo; si hay, se abre el modal para que el
+   * usuario elija la cuenta y se reenvia el posteo con esas asignaciones.
+   */
+  const iniciarPosteo = useCallback(async () => {
+    if (sucursalActiva === undefined) return;
+
+    setValidandoCuentas(true);
+    try {
+      const faltantes = await ajusteAlmacenApi.obtenerCuentasFaltantes(
+        sucursalActiva,
+        tipoEfectivo,
+        ajusteId
+      );
+
+      if (faltantes.length === 0) {
+        postear.mutate(undefined);
+        return;
+      }
+
+      const cuentas = await cuentaContableApi.obtenerAuxiliares(sucursalActiva);
+      setCuentasFaltantes(faltantes);
+      setCuentasContables(cuentas ?? []);
+      setModalCuentasOpen(true);
+    } catch (err) {
+      message.error(
+        extraerMensajeError(err, 'Error al validar las cuentas de inventario del ajuste.')
+      );
+    } finally {
+      setValidandoCuentas(false);
+    }
+  }, [sucursalActiva, tipoEfectivo, ajusteId, postear]);
 
   const confirmarAnular = useCallback(() => {
     if (!data) return;
@@ -193,6 +273,36 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
     });
   }, [data, tipoEfectivo, aplicar]);
 
+  const handlePostear = useCallback(() => {
+    if (!data) return;
+    Modal.confirm({
+      title: 'Postear documento de ajuste',
+      icon: <ExclamationCircleOutlined />,
+      width: 520,
+      okText: 'Postear',
+      okButtonProps: { danger: true },
+      cancelText: 'Cancelar',
+      content: (
+        <Space direction="vertical" size={8} style={{ marginTop: 12 }}>
+          <Text>
+            Va a postear <Text strong>{`${tipoEfectivo}-${data.noDocumento}`}</Text>.
+          </Text>
+          <Text type="secondary">
+            Se generarán los asientos contables del documento.
+          </Text>
+        </Space>
+      ),
+      onOk: () => void iniciarPosteo(),
+    });
+  }, [data, tipoEfectivo, iniciarPosteo]);
+
+  const handleVolver = useCallback(() => {
+    // Al volver al listado, marcar sus consultas como vencidas para que
+    // muestre el estado aplicado/no aplicado actualizado.
+    void queryClient.invalidateQueries({ queryKey: ['ajustesInventario'] });
+    navigate('/OPROCESARCONTEO');
+  }, [navigate, queryClient]);
+
   const columnas: ColumnsType<DetalleMovimientoDTO> = useMemo(
     () => [
       {
@@ -264,6 +374,22 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
     [data?.detalles]
   );
 
+  // Texto del loading bloqueante mientras se ejecuta una accion del documento.
+  // El posteo puede tardar varios segundos (asientos, derivado, etc.), por eso
+  // se muestra un modal con spinner ademas de deshabilitar la barra.
+  const operacionEnCurso =
+    aplicar.isPending
+      ? 'Aplicando documento…'
+      : desaplicar.isPending
+        ? 'Desaplicando documento…'
+        : anular.isPending
+          ? 'Anulando documento…'
+          : validandoCuentas
+            ? 'Validando cuentas de inventario…'
+            : postear.isPending
+              ? 'Posteando documento…'
+              : '';
+
   return (
     <Card
       styles={{ body: { padding: 0 } }}
@@ -275,9 +401,9 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
           modulo="OPROCESARCONTEO"
           estado={estado}
           periodo={data?.periodo ?? 0}
-          operacionLoading={aplicar.isPending || desaplicar.isPending || anular.isPending}
+          operacionLoading={aplicar.isPending || desaplicar.isPending || anular.isPending || postear.isPending || validandoCuentas}
           imprimiendo={imprimiendo}
-          onVolver={() => navigate('/OPROCESARCONTEO')}
+          onVolver={handleVolver}
           onEditar={() =>
             navigate(`${rutaBase}/${ajusteId}/editar?tipoDoc=${tipoEfectivo}`)
           }
@@ -286,10 +412,14 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
           // Anular solo aplica a documentos en borrador; un aplicado debe
           // desaplicarse primero.
           onAnular={data?.estado === 0 ? confirmarAnular : undefined}
+          // Postear solo para documentos aplicados: el backend rechaza postear
+          // un ajuste anulado (EPJ/SPJ no tienen reverso, a diferencia de ENP).
+          onPostear={data?.estado === 1 ? handlePostear : undefined}
           onImprimir={handleImprimir}
           // OProcesarConteo no tiene accion EDITAR: la edicion del ajuste se
           // controla con la accion PROCESAR de esa pantalla.
           editarPermiso={{ codigoPantalla: 'OPROCESARCONTEO', accion: 'PROCESAR' }}
+          confirmActions={false}
           showImprimir
           extraButtons={
             <Tag color={estadoAjuste(estado).color}>{estadoAjuste(estado).label}</Tag>
@@ -340,19 +470,34 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
             </Descriptions>
           </div>
 
-          <div style={{ padding: '0 24px 8px' }}>
-            <Text strong>Líneas ({detalles.length})</Text>
-          </div>
-
-          <Table<DetalleMovimientoDTO>
-            columns={columnas}
-            dataSource={detalles}
-            rowKey={(r) => r.id || r.codigo}
-            size="middle"
-            scroll={{ x: 900 }}
-            pagination={false}
-            className="paces-border-top paces-list-table"
-            locale={{ emptyText: 'El ajuste no tiene líneas.' }}
+          <Tabs
+            defaultActiveKey="lineas"
+            type="card"
+            items={[
+              {
+                key: 'lineas',
+                label: `Líneas (${detalles.length})`,
+                children: (
+                  <Table<DetalleMovimientoDTO>
+                    columns={columnas}
+                    dataSource={detalles}
+                    rowKey={(r) => r.id || r.codigo}
+                    size="middle"
+                    scroll={{ x: 900 }}
+                    pagination={false}
+                    className="paces-border-top paces-list-table"
+                    locale={{ emptyText: 'El ajuste no tiene líneas.' }}
+                  />
+                ),
+              },
+              {
+                key: 'asientos',
+                label: `Asientos contables (${(data.asientos || []).length})`,
+                children: (
+                  <AsientosContableTable asientos={data.asientos || []} scroll={{ x: 600 }} />
+                ),
+              },
+            ]}
           />
 
           {data.estado === 0 && (
@@ -375,6 +520,35 @@ const AjusteAlmacenDetalle: React.FC<AjusteAlmacenDetalleProps> = ({ tipo }) => 
           )}
         </>
       ) : null}
+
+      <CuentasFaltantesAjusteModal
+        open={modalCuentasOpen}
+        cuentasFaltantes={cuentasFaltantes}
+        cuentas={cuentasContables}
+        onCancel={() => setModalCuentasOpen(false)}
+        onOk={(asignaciones) => {
+          setModalCuentasOpen(false);
+          postear.mutate(asignaciones);
+        }}
+      />
+
+      <Modal
+        open={Boolean(operacionEnCurso)}
+        footer={null}
+        closable={false}
+        maskClosable={false}
+        keyboard={false}
+        centered
+        width={380}
+      >
+        <div style={{ textAlign: 'center', padding: '24px 0' }}>
+          <Spin size="large" />
+          <div style={{ marginTop: 16, fontWeight: 500 }}>{operacionEnCurso}</div>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            Esto puede tardar unos segundos. No cierres la página.
+          </Text>
+        </div>
+      </Modal>
     </Card>
   );
 };

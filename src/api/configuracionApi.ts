@@ -16,6 +16,9 @@ export interface ConfiguracionEmpresa {
   metodoFacturacionDGII: string;
   orcEnUnidades: boolean;
   actualizarSuplidorEnEntrada: boolean;
+  preciosRDApiKey?: string;
+  preciosRDActiva?: boolean;
+  preciosRDConfigurada?: boolean;
 }
 
 export const configuracionApi = {

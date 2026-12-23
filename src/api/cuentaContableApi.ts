@@ -27,6 +27,11 @@ export const cuentaContableApi = {
     return { data: data.data, total: data.total };
   },
 
+  obtenerCuentasFamilia: async (sucursal: number): Promise<CuentaContableDTO[]> => {
+    const { data } = await apiClient.get<ApiResponse<CuentaContableDTO[]>>(`${BASE}/${sucursal}/familia`);
+    return data.data;
+  },
+
   obtenerAuxiliares: async (sucursal: number): Promise<CuentaContableResumenDTO[]> => {
     const { data } = await apiClient.get<ApiResponse<CuentaContableResumenDTO[]>>(`${BASE}/${sucursal}/Auxiliares`);
     return data.data;

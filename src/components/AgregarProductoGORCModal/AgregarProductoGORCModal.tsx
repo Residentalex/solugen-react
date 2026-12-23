@@ -10,6 +10,7 @@ interface AgregarProductoGORCModalProps {
   onSelectProducto: (producto: ProductoSeleccionado) => void;
   onSelectConteos: (productos: ProductoSeleccionado[]) => void;
   suplidorProductos: any[] | null;
+  loading?: boolean;
 }
 
 // ===== Helper para extraer valor de campos con nombre variable =====
@@ -27,6 +28,7 @@ const AgregarProductoGORCModal: React.FC<AgregarProductoGORCModalProps> = ({
   onSelectProducto,
   onSelectConteos,
   suplidorProductos,
+  loading = false,
 }) => {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
@@ -79,15 +81,20 @@ const AgregarProductoGORCModal: React.FC<AgregarProductoGORCModalProps> = ({
       <Table
         dataSource={suplidorProductos ?? []}
         columns={columns}
-        rowKey={(r) => r.codigo || Math.random().toString()}
+        rowKey={(r, index) => r.codigo || `fila-${index}`}
         size="small"
-        pagination={false}
+        loading={loading}
+        pagination={{
+          pageSize: 25,
+          showSizeChanger: false,
+          showTotal: (total) => `${total} registros`,
+        }}
         scroll={{ y: 350 }}
         rowSelection={{
           selectedRowKeys,
           onChange: (keys) => setSelectedRowKeys(keys),
         }}
-        locale={{ emptyText: 'No se encontraron productos para este suplidor.' }}
+        locale={{ emptyText: loading ? ' ' : 'No se encontraron productos para este suplidor.' }}
       />
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
         <Button

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Table, Card, Button, Typography, Alert, Empty, Switch, Input, Select, Spin } from 'antd';
+import { Table, Card, Button, Typography, Alert, Empty, Switch, Input, Spin } from 'antd';
 import { SearchOutlined, ReloadOutlined, PlusOutlined, FileExcelOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useAuthStore } from '../../stores/authStore';
@@ -10,6 +10,7 @@ import { departamentoApi } from '../../api/departamentoApi';
 import { exportToExcel, getCompanyName } from '../../utils/exportToExcel';
 import { toTitleCase } from '../../utils/formats';
 import PermissionGate from '../../components/PermissionGate';
+import { Select } from '../../components/Select';
 
 const { Text } = Typography;
 

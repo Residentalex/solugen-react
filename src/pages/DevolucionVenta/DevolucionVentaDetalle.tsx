@@ -62,6 +62,7 @@ const DETALLE_COLUMNS_CONFIG: ColumnConfig[] = [
   { key: 'codigo', label: 'Código', defaultVisible: true },
   { key: 'articulo', label: 'Artículo', defaultVisible: true },
   { key: 'cantidad', label: 'Cantidad', defaultVisible: true },
+  { key: 'devuelto', label: 'Devuelto', defaultVisible: true },
   { key: 'precio', label: 'Precio', defaultVisible: true },
   { key: 'costo', label: 'Costo', defaultVisible: false },
   { key: 'descuento', label: 'Descuento', defaultVisible: true },
@@ -378,12 +379,13 @@ const DevolucionVentaDetalle: React.FC = () => {
   const totalesDetalles = detallesFiltrados.reduce(
     (acc, item: any) => ({
       cantidad: acc.cantidad + (item.cantidad || 0),
+      devuelto: acc.devuelto + (item.devuelto || 0),
       subTotal: acc.subTotal + (item.subTotal || 0),
       descuento: acc.descuento + (item.descuento || 0),
       impuestos: acc.impuestos + (item.impuestos || 0),
       total: acc.total + (item.total || 0),
     }),
-    { cantidad: 0, subTotal: 0, descuento: 0, impuestos: 0, total: 0 }
+    { cantidad: 0, devuelto: 0, subTotal: 0, descuento: 0, impuestos: 0, total: 0 }
   );
 
   const detalleColumns = [
@@ -430,6 +432,25 @@ const DevolucionVentaDetalle: React.FC = () => {
       render: (_: any, record: any) => (
         <div>
           <div style={{ fontSize: 14, fontWeight: 600 }}>{formatNumber(record.cantidad || 0)}</div>
+          {record.medida?.nombre && (
+            <Tooltip title={record.medida.nombre}>
+              <div className="paces-text-secondary" style={{ fontSize: 11, lineHeight: 1.5, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {record.medida.nombre}
+              </div>
+            </Tooltip>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: 'Devuelto',
+      key: 'devuelto',
+      width: 110,
+      align: 'right' as const,
+      onCell: () => ({ style: { verticalAlign: 'top' } }),
+      render: (_: any, record: any) => (
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>{formatNumber(record.devuelto ?? 0)}</div>
           {record.medida?.nombre && (
             <Tooltip title={record.medida.nombre}>
               <div className="paces-text-secondary" style={{ fontSize: 11, lineHeight: 1.5, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -607,6 +628,14 @@ const DevolucionVentaDetalle: React.FC = () => {
           celdas.push(
             <Table.Summary.Cell key={key} index={indice} align="right">
               {formatNumber(totalesDetalles.cantidad)}
+            </Table.Summary.Cell>
+          );
+          indice += 1;
+          break;
+        case 'devuelto':
+          celdas.push(
+            <Table.Summary.Cell key={key} index={indice} align="right">
+              {formatNumber(totalesDetalles.devuelto)}
             </Table.Summary.Cell>
           );
           indice += 1;

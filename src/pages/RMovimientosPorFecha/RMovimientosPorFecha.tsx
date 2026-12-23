@@ -386,9 +386,10 @@ const RMovimientosPorFecha: React.FC = () => {
             <Space.Compact>
               <Input
                 placeholder="Suplidor"
-                style={{ width: 150 }}
+                style={{ width: 150, cursor: 'pointer' }}
                 value={nomSuplidor}
                 readOnly
+                onClick={abrirModalSuplidor}
               />
               <Button icon={<SearchOutlined />} onClick={abrirModalSuplidor} />
               {nomSuplidor ? (
@@ -402,9 +403,10 @@ const RMovimientosPorFecha: React.FC = () => {
             <Space.Compact>
               <Input
                 placeholder="Categoría"
-                style={{ width: 150 }}
+                style={{ width: 150, cursor: 'pointer' }}
                 value={nomCategoria}
                 readOnly
+                onClick={abrirModalCategoria}
               />
               <Button icon={<SearchOutlined />} onClick={abrirModalCategoria} />
               {nomCategoria ? (

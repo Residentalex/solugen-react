@@ -221,7 +221,8 @@ export interface CuentaBancariaClienteDTO {
 export interface EnvioDGIIDTO {
   id?: number;
   ncf?: string;
-  tipoDocumento?: number;
+  // El backend serializa los enums como texto (JsonStringEnumConverter): llega "DEV"/"FAC"/"PV"/"NC".
+  tipoDocumento?: number | string;
   tipoComprobante?: string;
   sucursal: number;
   sucursalNombre?: string;

@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { useAuthStore } from '../../stores/authStore';
 import { configuracionApi, type ConfiguracionEmpresa } from '../../api/configuracionApi';
+import { productoApi } from '../../api/productoApi';
 import { configPedidosYaApi } from '../../api/configPedidosYaApi';
 import { dgiiApiConfigApi } from '../../api/dgiiApiConfigApi';
 import type { ConfigPedidosYaDTO } from '../../types/configPedidosYa';
@@ -31,6 +32,7 @@ const Empresa: React.FC = () => {
   const [pedidosYaConfig, setPedidosYaConfig] = useState<ConfigPedidosYaDTO | null>(null);
   const [loadingPedidosYa, setLoadingPedidosYa] = useState(false);
   const [errorPedidosYa, setErrorPedidosYa] = useState<string | null>(null);
+  const [enviandoCatalogo, setEnviandoCatalogo] = useState(false);
   const savingRef = useRef(false);
   const screens = Grid.useBreakpoint();
   const isLarge = screens.xxl === true;
@@ -193,6 +195,31 @@ const Empresa: React.FC = () => {
     }
   };
 
+  const handleProbarCatalogo = async () => {
+    setEnviandoCatalogo(true);
+    try {
+      const resultado = await productoApi.enviarCatalogoPreciosRD(sucursalActiva, true);
+      if (resultado.enviado) {
+        message.success(resultado.mensaje || `Catálogo validado (${resultado.filas} filas).`);
+      } else {
+        message.warning(resultado.mensaje || 'PreciosRD rechazó la prueba del catálogo.');
+      }
+    } catch (err: any) {
+      message.error(extraerMensajeError(err, 'Error al probar el catálogo'));
+    } finally {
+      setEnviandoCatalogo(false);
+    }
+  };
+
+  const handleProgramarCatalogo = async () => {
+    try {
+      await productoApi.programarCatalogoPreciosRD(sucursalActiva);
+      message.success('Envío automático programado (5:45, 13:45 y 17:45).');
+    } catch (err: any) {
+      message.error(extraerMensajeError(err, 'Error al programar el envío del catálogo'));
+    }
+  };
+
   const handleGuardar = async () => {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -201,6 +228,7 @@ const Empresa: React.FC = () => {
       const values = await form.validateFields();
       const config: ConfiguracionEmpresa = {
         ...values,
+        preciosRDConfigurada: data?.preciosRDConfigurada || !!values.preciosRDApiKey,
         fechaCierre: values.fechaCierre ? dayjs(values.fechaCierre).format('YYYYMMDDHHmmss') : null,
         fechaCierreInventario: values.fechaCierreInventario ? dayjs(values.fechaCierreInventario).format('YYYYMMDDHHmmss') : null,
         fechaCierreFiscal: values.fechaCierreFiscal ? dayjs(values.fechaCierreFiscal).format('YYYYMMDDHHmmss') : null,
@@ -396,6 +424,43 @@ const Empresa: React.FC = () => {
                         <Switch />
                       </Form.Item>
                     </Col>
+                    <Col xs={24} sm={12} lg={12}>
+                      <Form.Item
+                        name="preciosRDApiKey"
+                        label="Clave API PreciosRD"
+                        extra={data?.preciosRDConfigurada
+                          ? 'Ya hay una clave configurada. Déjela vacía para conservarla.'
+                          : 'Precios de la competencia (opcional).'}
+                      >
+                        <Input.Password
+                          placeholder={data?.preciosRDConfigurada ? '•••••••• (configurada)' : 'prd_live_...'}
+                          autoComplete="new-password"
+                        />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} sm={12} lg={12}>
+                      <Form.Item
+                        name="preciosRDActiva"
+                        label="PreciosRD activo"
+                        valuePropName="checked"
+                      >
+                        <Switch />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24}>
+                      <Space wrap>
+                        <Button
+                          icon={<ThunderboltOutlined />}
+                          loading={enviandoCatalogo}
+                          onClick={handleProbarCatalogo}
+                        >
+                          Probar catálogo (sin publicar)
+                        </Button>
+                        <Button icon={<ThunderboltOutlined />} onClick={handleProgramarCatalogo}>
+                          Programar envío automático
+                        </Button>
+                      </Space>
+                    </Col>
                   </Row>
                 </Card>
               </Form>
@@ -473,6 +538,11 @@ const Empresa: React.FC = () => {
                     </Descriptions.Item>
                     <Descriptions.Item label="Actualizar suplidor en entrada">
                       {data?.actualizarSuplidorEnEntrada ? 'Sí' : 'No'}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Precios competencia (PreciosRD)">
+                      {data?.preciosRDConfigurada
+                        ? data?.preciosRDActiva ? 'Configurado y activo' : 'Configurado (inactivo)'
+                        : 'Sin configurar'}
                     </Descriptions.Item>
                   </Descriptions>
                 </Card>

@@ -21,6 +21,9 @@ export interface DocumentoAsociadoItem {
   estado?: number;
   perdida?: number;
   descuento?: number;
+  retencion?: number;
+  /** Origen de la cuenta del documento: "Debito" | "Credito" (viene de ENTDOC.DEB_CRED). */
+  origenCuenta?: string;
   esDocumentoInventario?: boolean;
   /** Codigo de MONEDAS.CODIGO. Debe igualar al del documento principal. */
   codigoMoneda?: string;
@@ -37,6 +40,8 @@ export interface TransaccionesAsociadasCardProps {
   onDocumentoClick?: (doc: DocumentoAsociadoItem) => void;
   rutas?: Record<string, string>;
   ocultarPerdida?: boolean;
+  /** Muestra la columna "Retención" entre "Monto Original" y "Pagado". */
+  mostrarRetencion?: boolean;
 }
 
 const RUTAS_DEFAULT: Record<string, string> = {
@@ -60,6 +65,7 @@ const TransaccionesAsociadasCard: React.FC<TransaccionesAsociadasCardProps> = ({
   onDocumentoClick,
   rutas,
   ocultarPerdida = false,
+  mostrarRetencion = false,
 }) => {
   const navigate = useNavigate();
 
@@ -106,13 +112,23 @@ const TransaccionesAsociadasCard: React.FC<TransaccionesAsociadasCardProps> = ({
       align: 'right' as const,
       render: (v: number) => formatNumber(v ?? 0),
     },
+    ...(mostrarRetencion ? [{
+      title: 'Retención',
+      dataIndex: 'retencion',
+      key: 'retencion',
+      width: 110,
+      align: 'right' as const,
+      render: (v: number, record: DocumentoAsociadoItem) =>
+        record.origenCuenta === 'Debito' ? '' : formatNumber(v ?? 0),
+    }] : []),
     {
       title: 'Pagado',
       dataIndex: 'pagado',
       key: 'pagado',
       width: 120,
       align: 'right' as const,
-      render: (v: number) => formatNumber(v ?? 0),
+      render: (v: number, record: DocumentoAsociadoItem) =>
+        mostrarRetencion && record.origenCuenta === 'Debito' ? '' : formatNumber(v ?? 0),
     },
     {
       title: 'Descuento',
@@ -173,20 +189,27 @@ const TransaccionesAsociadasCard: React.FC<TransaccionesAsociadasCardProps> = ({
         rowKey={(r: DocumentoAsociadoItem) => r.transaccionAsociadaID ?? r.id}
         size="small"
         pagination={false}
-        scroll={{ x: scrollX || 900 }}
+        scroll={{ x: scrollX || (mostrarRetencion ? 1100 : 900) }}
         summary={() => {
           const totales = docsNormalizados.reduce(
             (acc, d) => {
               acc.montoOriginal += d.montoOriginal || 0;
-              acc.pagado += d.pagado || 0;
+              if (!mostrarRetencion || d.origenCuenta !== 'Debito') {
+                acc.pagado += d.pagado || 0;
+              }
+              if (mostrarRetencion && d.origenCuenta !== 'Debito') {
+                acc.retencion += d.retencion || 0;
+              }
               acc.descuento += d.descuento || 0;
               acc.pendiente += Math.max(0, (d.montoOriginal || 0) - (d.pagado || 0) - (d.descuento || 0));
               acc.monto += d.monto || 0;
               acc.perdida += d.perdida || 0;
               return acc;
             },
-            { montoOriginal: 0, pagado: 0, descuento: 0, pendiente: 0, monto: 0, perdida: 0 }
+            { montoOriginal: 0, pagado: 0, retencion: 0, descuento: 0, pendiente: 0, monto: 0, perdida: 0 }
           );
+
+          const offset = mostrarRetencion ? 1 : 0;
 
           return (
             <Table.Summary.Row>
@@ -198,20 +221,25 @@ const TransaccionesAsociadasCard: React.FC<TransaccionesAsociadasCardProps> = ({
               <Table.Summary.Cell index={3} align="right">
                 <Text strong>{formatNumber(totales.montoOriginal)}</Text>
               </Table.Summary.Cell>
-              <Table.Summary.Cell index={4} align="right">
+              {mostrarRetencion && (
+                <Table.Summary.Cell index={4} align="right">
+                  <Text strong>{formatNumber(totales.retencion)}</Text>
+                </Table.Summary.Cell>
+              )}
+              <Table.Summary.Cell index={4 + offset} align="right">
                 <Text strong>{formatNumber(totales.pagado)}</Text>
               </Table.Summary.Cell>
-              <Table.Summary.Cell index={5} align="right">
+              <Table.Summary.Cell index={5 + offset} align="right">
                 <Text strong>{formatNumber(totales.descuento)}</Text>
               </Table.Summary.Cell>
-              <Table.Summary.Cell index={6} align="right">
+              <Table.Summary.Cell index={6 + offset} align="right">
                 <Text strong>{formatNumber(totales.pendiente)}</Text>
               </Table.Summary.Cell>
-              <Table.Summary.Cell index={7} align="right">
+              <Table.Summary.Cell index={7 + offset} align="right">
                 <Text strong>{formatNumber(totales.monto)}</Text>
               </Table.Summary.Cell>
               {!ocultarPerdida && (
-                <Table.Summary.Cell index={8} align="right">
+                <Table.Summary.Cell index={8 + offset} align="right">
                   <Text strong>{formatNumber(totales.perdida)}</Text>
                 </Table.Summary.Cell>
               )}

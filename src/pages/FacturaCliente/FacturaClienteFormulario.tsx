@@ -238,6 +238,8 @@ const FacturaClienteFormulario: React.FC = () => {
   // Backup de impuestos para restaurar cuando el concepto deje de ser noImpuesto
   const impuestosBackupRef = useRef<Map<number, { impuesto?: any; porcentajeImpuesto: number }>>(new Map());
 
+  const navigationConfirmedRef = useFormularioNavigation();
+
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
@@ -492,8 +494,10 @@ const FacturaClienteFormulario: React.FC = () => {
       onOk: () => {
         setEditingField(null);
         if (mode === 'crear') {
+          navigationConfirmedRef.current = true;
           navigate('/FFAC', { replace: true });
         } else {
+          navigationConfirmedRef.current = true;
           navigate(`/FFAC/${id}`, { replace: true });
         }
       },
@@ -621,10 +625,12 @@ const FacturaClienteFormulario: React.FC = () => {
       if (mode === 'crear') {
         const result = await facturaClienteApi.crear(sucursalActiva, dto);
         message.success('Factura de cliente creada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/FFAC/${result.id}`, { replace: true });
       } else {
         await facturaClienteApi.actualizar(sucursalActiva, dto);
         message.success('Factura de cliente actualizada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/FFAC/${id}`, { replace: true });
       }
     } catch (err: any) {

@@ -81,7 +81,7 @@ function resolverTipoImpuesto(imp: any): 'I' | 'R' | 'L' | 'V' {
 function validarNcfModificado(val: string): boolean {
   if (!val) return true;
   const b0Pattern = /^B0\d{9}$/;
-  const e3Pattern = /^E3\d{10}$/;
+  const e3Pattern = /^E3\d{10,11}$/;
   return b0Pattern.test(val) || e3Pattern.test(val);
 }
 
@@ -102,6 +102,7 @@ const NotaCreditoFormulario: React.FC<NotaCreditoFormularioProps> = ({ tipoEntid
   const setActiveModule = useUIStore((s: any) => s.setActiveModule);
   const setPageTitleOverride = useUIStore((s: any) => s.setPageTitleOverride);
   const screens = Grid.useBreakpoint();
+  const navigationConfirmedRef = useFormularioNavigation();
 
   const mode: 'crear' | 'editar' = id ? 'editar' : 'crear';
   const codigoPantalla = tipoEntidad === 'SUP' ? 'FNCSUP' : 'FNCCLI';
@@ -494,8 +495,10 @@ const [asientos, setAsientos] = useState<AsientoContableDTO[]>([]);
       onOk: () => {
         setEditingField(null);
         if (mode === 'crear') {
+          navigationConfirmedRef.current = true;
           navigate(`/${codigoPantalla}`, { replace: true });
         } else if (id) {
+          navigationConfirmedRef.current = true;
           navigate(`/${codigoPantalla}/${id}`, { replace: true });
         }
       },
@@ -532,10 +535,16 @@ const [asientos, setAsientos] = useState<AsientoContableDTO[]>([]);
     if (impuestosFactura.length > 0) {
       const total = form.getFieldsValue().total || 0;
       for (const imp of impuestosFactura) {
-        const porcentaje = (imp as any).impuesto?.porcentaje || 0;
-        const montoPromedio = total * ((porcentaje + 1) / 100);
-        if (imp.monto > montoPromedio) {
-          return `El monto del impuesto ${(imp as any).impuesto?.nombre || ''} superó el margen permitido.`;
+        const porcentaje = Number((imp as any).porcentaje) || 0;
+        const nombre = (imp as any).nombre || '';
+        const monto = Number(imp.monto) || 0;
+        if (porcentaje > 0 && total > 0) {
+          const maxConImpuesto = total * (porcentaje / (100 + porcentaje)); // total incluye impuesto
+          const maxSinImpuesto = total * (porcentaje / 100);                // total es la base
+          const montoMaximo = Math.max(maxConImpuesto, maxSinImpuesto) * 1.01 + 0.01;
+          if (monto > montoMaximo) {
+            return `El monto del impuesto ${nombre} superó el margen permitido.`;
+          }
         }
       }
     }
@@ -567,7 +576,7 @@ const [asientos, setAsientos] = useState<AsientoContableDTO[]>([]);
 
     // Validar NCF Modificado
     if (ncfTipo === 'modificado' && ncfModificadoVal && !validarNcfModificado(ncfModificadoVal)) {
-      return 'El formato del NCF Modificado no es válido (B0+9dígitos o E3+10dígitos)';
+      return 'El formato del NCF Modificado no es válido (B0 + 9 dígitos o E3 + 10 u 11 dígitos)';
     }
 
     if (values.nota && values.nota.length > 500) {
@@ -578,13 +587,16 @@ const [asientos, setAsientos] = useState<AsientoContableDTO[]>([]);
     if (values.ncf) {
       const ncf = values.ncf.trim();
       const validoB0 = /^B0\d{9}$/.test(ncf);
-      const validoE3 = /^E3\d{10}$/.test(ncf);
+      const validoE3 = /^E3\d{10,11}$/.test(ncf);
       if (!validoB0 && !validoE3) {
-        return 'El NCF debe tener formato B0 + 9 dígitos o E3 + 10 dígitos';
+        return 'El NCF debe tener formato B0 + 9 dígitos o E3 + 10 u 11 dígitos';
       }
 
-      // Validar NCF duplicado
-      if (selectedEntidad?.codigo) {
+      // Validar NCF duplicado. Al editar, el propio documento ya tiene ese NCF:
+      // no debe tratarse como "usado en otro documento" si no cambio.
+      const ncfOriginal = (((data as any)?.ncf as string) ?? '').trim();
+      const ncfSinCambios = mode === 'editar' && ncf === ncfOriginal;
+      if (!ncfSinCambios && selectedEntidad?.codigo) {
         try {
           const ncfExiste = await notaCreditoApi.verificarNCF(sucursalActiva, ncf, selectedEntidad.codigo);
           if (ncfExiste) {
@@ -719,10 +731,12 @@ const [asientos, setAsientos] = useState<AsientoContableDTO[]>([]);
       if (mode === 'crear') {
         const result = await notaCreditoApi.crear(sucursalActiva, dto);
         message.success('Nota de crédito creada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/${codigoPantalla}/${result.id}`, { replace: true });
       } else {
         await notaCreditoApi.actualizar(sucursalActiva, dto);
         message.success('Nota de crédito actualizada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/${codigoPantalla}/${id}`, { replace: true });
       }
     } catch (err: any) {

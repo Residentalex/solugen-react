@@ -6,6 +6,7 @@ import type {
   ReporteInventarioDocumentoDTO,
   ReporteInventarioFiltros,
 } from '../types/entradaAlmacen';
+import type { AnalisisProductoResponse, DetalleMovimientoPosterior } from '../types/analisisProducto';
 import type { ApiResponse } from '../types/auth';
 
 const BASE = '/ENP';
@@ -184,6 +185,22 @@ export const entradaAlmacenApi = {
     return data.data ?? null;
   },
 
+  /**
+   * Endpoint consolidado: ultima entrada + resumen de movimientos posteriores
+   * en una sola peticion por sucursal.
+   */
+  obtenerAnalisisProducto: async (
+    sucursal: number,
+    codigo: string,
+    signal?: AbortSignal
+  ): Promise<AnalisisProductoResponse | null> => {
+    const { data } = await apiClient.get<ApiResponse<AnalisisProductoResponse>>(
+      `${BASE}/${sucursal}/analisis-producto/${encodeURIComponent(codigo)}`,
+      { signal }
+    );
+    return data.data ?? null;
+  },
+
   obtenerVentasPosteriores: async (sucursal: number, codigo: string, fechaDesde: string, sucursalVentas: number): Promise<number> => {
     const { data } = await apiClient.get<ApiResponse<number>>(
       `${BASE}/${sucursal}/ventas-posteriores/${encodeURIComponent(codigo)}`,
@@ -231,22 +248,8 @@ export const entradaAlmacenApi = {
     codigo: string,
     fechaDesde: string,
     sucursalMov: number
-  ): Promise<Array<{
-    transacid: number;
-    tipoDocumento: string;
-    fecha: string;
-    documento: string;
-    cantidad: number;
-    descripcion: string;
-  }> | null> => {
-    const { data } = await apiClient.get<ApiResponse<Array<{
-      transacid: number;
-      tipoDocumento: string;
-      fecha: string;
-      documento: string;
-      cantidad: number;
-      descripcion: string;
-    }>>>(
+  ): Promise<DetalleMovimientoPosterior[] | null> => {
+    const { data } = await apiClient.get<ApiResponse<DetalleMovimientoPosterior[]>>(
       `${BASE}/${sucursal}/detalle-movimientos-posteriores/${encodeURIComponent(codigo)}`,
       { params: { fechaDesde, sucursalMov } }
     );

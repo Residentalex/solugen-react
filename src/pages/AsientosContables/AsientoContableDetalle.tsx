@@ -9,7 +9,9 @@ import {
   HistoryOutlined,
   FileTextOutlined,
 } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { useAuthStore } from '../../stores/authStore';
+import { useCompanyStore } from '../../stores/companyStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useScreenConfig } from '../../hooks/useScreenConfig';
 import { transaccionApi } from '../../api/transaccionApi';
@@ -50,6 +52,7 @@ const AsientoContableDetalle: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const sucursalActiva = useAuthStore((s: any) => s.sucursalActiva);
+  const { data: { fechasCierre } } = useCompanyStore();
   const usuario = useAuthStore((s: any) => s.usuario);
   const setActiveModule = useUIStore((s: any) => s.setActiveModule);
   const setPageTitleOverride = useUIStore((s: any) => s.setPageTitleOverride);
@@ -258,7 +261,7 @@ const AsientoContableDetalle: React.FC = () => {
     }
   };
 
-  const handleAnularConfirm = async (dataAnular: { fecha: string; motivo: string }) => {
+  const handleAnularConfirm = async (dataAnular: { fecha: string; motivo: string; recrearAsientos?: boolean }) => {
     if (!data || actionLockRef.current) return;
     actionLockRef.current = true;
     setSaving(true);
@@ -267,6 +270,7 @@ const AsientoContableDetalle: React.FC = () => {
         ...data,
         fechaDocumento: dataAnular.fecha,
         nota: `${data.nota || ''} Documento anulado por: ${dataAnular.motivo}.`,
+        recrearAsientos: dataAnular.recrearAsientos ?? false,
       };
       await transaccionApi.anular(sucursalActiva, dto);
       message.success('Documento anulado correctamente');
@@ -546,6 +550,12 @@ const AsientoContableDetalle: React.FC = () => {
         documento={`${data.documento?.codigo || ''}-${data.noDocumento || ''}`}
         fechaDocumento={data.fechaDocumento}
         periodoCerrado={esCerrado}
+        periodoCerradoSinCierre={esCerrado && !fechasCierre?.[sucursalActiva]}
+        fechaMinima={
+          esCerrado && fechasCierre?.[sucursalActiva]
+            ? dayjs(fechasCierre[sucursalActiva]).add(1, 'day').format('YYYY-MM-DD')
+            : undefined
+        }
       />
     </div>
   );

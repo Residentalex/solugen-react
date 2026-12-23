@@ -27,4 +27,16 @@ export const ofertaApi = {
     const { data } = await apiClient.get<ApiResponse<number>>(`${BASE}/total/${sucursal}`, { params });
     return data.data;
   },
+  crear: async (sucursal: number, oferta: OfertaDTO): Promise<OfertaDTO> => {
+    const { data } = await apiClient.post<OfertaDTO>(`${BASE}/${sucursal}`, oferta);
+    return data;
+  },
+  actualizar: async (sucursal: number, codigo: string, oferta: OfertaDTO): Promise<OfertaDTO> => {
+    const { data } = await apiClient.put<OfertaDTO>(`${BASE}/${sucursal}/${encodeURIComponent(codigo)}`, oferta);
+    return data;
+  },
+  eliminar: async (sucursal: number, codigo: string): Promise<boolean> => {
+    const { data } = await apiClient.delete<boolean>(`${BASE}/${sucursal}/${encodeURIComponent(codigo)}`);
+    return data;
+  },
 };

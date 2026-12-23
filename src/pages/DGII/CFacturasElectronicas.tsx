@@ -71,6 +71,10 @@ function toTitleCase(str?: string): string {
 
 const ETIQUETA_SIN_MENSAJE = '(Sin mensaje)';
 
+// Mismo mapa que usa dgiiApi.cargarYEnviarFactura para normalizar
+// tipoDocumento cuando el backend lo serializa como texto (JsonStringEnumConverter).
+const MAPA_TIPO_DOCUMENTO: Record<string, number> = { PV: 52, FAC: 35, DEV: 20, NC: 20 };
+
 function mensajeValor(item: EnvioDGIIDTO): string {
   const m = item.respuestaDGII && item.respuestaDGII.trim() ? item.respuestaDGII : '';
   return m || ETIQUETA_SIN_MENSAJE;
@@ -194,9 +198,15 @@ const CFacturasElectronicas: React.FC = () => {
   }
 
   function determinarTipoNCF(item: EnvioDGIIDTO, metodoFacturacion: number): string {
+    // Normalizar tipoDocumento a número: si viene como string de enum, mapearlo;
+    // si viene numérico, usarlo tal cual.
+    const tipoDocumentoNum: number | undefined = typeof item.tipoDocumento === 'string'
+      ? MAPA_TIPO_DOCUMENTO[item.tipoDocumento]
+      : item.tipoDocumento;
+
     let tipoNCF = item.ncf && item.ncf.length >= 3 ? item.ncf.substring(0, 3) : '';
-    if (item.tipoDocumento === TIPO_DEV) tipoNCF = 'E34';
-    if (!tipoNCF) tipoNCF = item.tipoDocumento === TIPO_FAC ? 'E31' : 'E32';
+    if (tipoDocumentoNum === TIPO_DEV) tipoNCF = 'E34';
+    if (!tipoNCF) tipoNCF = tipoDocumentoNum === TIPO_FAC ? 'E31' : 'E32';
     if (!tipoNCF) tipoNCF = item.tipoComprobante || '';
 
     if (metodoFacturacion === METODO_ELECTRONICA) {
@@ -229,7 +239,7 @@ const CFacturasElectronicas: React.FC = () => {
         const maxParalelo = 5;
         let completados = 0;
 
-        function inferirTipoDocumento(item: EnvioDGIIDTO): number {
+        function inferirTipoDocumento(item: EnvioDGIIDTO): number | string {
           if (item.tipoDocumento !== undefined) return item.tipoDocumento;
           const prefix = item.ncf && item.ncf.length >= 3 ? item.ncf.substring(0, 3) : '';
           return prefix === 'E34' ? 20 : 35; // E34→DEV, otros(E31/E32/PV)→FAC

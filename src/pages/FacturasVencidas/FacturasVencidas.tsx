@@ -341,7 +341,8 @@ const FacturasVencidas: React.FC = () => {
                   placeholder="Buscar suplidor..."
                   value={nomSuplidor}
                   readOnly
-                  style={{ width: '100%' }}
+                  style={{ width: '100%', cursor: 'pointer' }}
+                  onClick={() => setModalSuplidorAbierto(true)}
                 />
                 <Button icon={<SearchOutlined />} onClick={() => setModalSuplidorAbierto(true)} />
                 {nomSuplidor ? (

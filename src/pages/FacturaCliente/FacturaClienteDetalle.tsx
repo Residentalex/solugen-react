@@ -24,6 +24,7 @@ import {
 } from '@ant-design/icons';
 
 import { useAuthStore } from '../../stores/authStore';
+import { useCompanyStore } from '../../stores/companyStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useScreenConfig } from '../../hooks/useScreenConfig';
 import { apiClient } from '../../api/client';
@@ -60,6 +61,7 @@ const FacturaClienteDetalle: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const sucursalActiva = useAuthStore((s) => s.sucursalActiva);
+  const { data: { fechasCierre } } = useCompanyStore();
 
   const setActiveModule = useUIStore((s) => s.setActiveModule);
   const setPageTitleOverride = useUIStore((s) => s.setPageTitleOverride);
@@ -549,7 +551,7 @@ const FacturaClienteDetalle: React.FC = () => {
     operacion.ejecutar(`/FAC/${sucursalActiva}/aplicar/${id}`, handleRefresh);
   };
 
-  const handleAnularConfirm = async (dataAnular: { fecha: string; motivo: string }) => {
+  const handleAnularConfirm = async (dataAnular: { fecha: string; motivo: string; recrearAsientos?: boolean }) => {
     if (!data) return;
     setSaving(true);
     try {
@@ -557,6 +559,7 @@ const FacturaClienteDetalle: React.FC = () => {
         ...data,
         fechaDocumento: dataAnular.fecha,
         nota: `${data.nota || ''} Documento anulado por: ${dataAnular.motivo}.`,
+        recrearAsientos: dataAnular.recrearAsientos ?? false,
       };
       await facturaClienteApi.anular(sucursalActiva, dto);
       message.success('Documento anulado exitosamente');
@@ -577,7 +580,7 @@ const FacturaClienteDetalle: React.FC = () => {
     }
   };
 
-  const handlePostear = () => {
+  const handlePostear = async () => {
     if (!data) return;
     if (data.concepto?.noAsientos) {
       message.info('El concepto no genera asientos contables.');
@@ -587,11 +590,24 @@ const FacturaClienteDetalle: React.FC = () => {
       message.info('Debe aplicar el documento antes de postear.');
       return;
     }
+    // El detalle se carga por secciones: postear sin el detalle haria que el backend
+    // reescriba el documento sin lineas. Completarlo antes de enviar.
+    let factura = data;
+    if (!data.detalles?.length && id) {
+      try {
+        const detalles = await facturaClienteApi.obtenerDetalles(sucursalActiva, parseInt(id));
+        factura = { ...data, detalles };
+        setData(factura);
+      } catch (err: any) {
+        message.error(extraerMensajeError(err, 'No se pudo cargar el detalle del documento'));
+        return;
+      }
+    }
     setOperacionTitulo(`Posteando FAC-${data?.noDocumento || id}`);
     operacion.ejecutar(
       `/FAC/${sucursalActiva}/postear`,
       handleRefresh,
-      data
+      factura
     );
   };
 
@@ -1127,6 +1143,12 @@ const FacturaClienteDetalle: React.FC = () => {
         documento={`${data.documento.codigo}-${data.noDocumento}`}
         fechaDocumento={data.fechaDocumento}
         periodoCerrado={toPeriodoNum(data.periodo) === 6}
+        periodoCerradoSinCierre={toPeriodoNum(data.periodo) === 6 && !fechasCierre?.[sucursalActiva]}
+        fechaMinima={
+          toPeriodoNum(data.periodo) === 6 && fechasCierre?.[sucursalActiva]
+            ? dayjs(fechasCierre[sucursalActiva]).add(1, 'day').format('YYYY-MM-DD')
+            : undefined
+        }
       />
 
       {/* Modal de Desaplicar */}

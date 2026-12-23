@@ -37,6 +37,9 @@ interface DetalleCatalogoLayoutProps {
   eliminando?: boolean;
   bloqueado?: boolean;
 
+  /** Texto del botón principal. Default: 'Guardar'. */
+  labelGuardar?: string;
+
   extraLeft?: React.ReactNode;
   /** Slot de información a la derecha (Tag, texto). NO usar para botones de acción:
    *  esos van en `extraAcciones` para respetar el límite de 2 visibles. */
@@ -72,6 +75,8 @@ const DetalleCatalogoLayout: React.FC<DetalleCatalogoLayoutProps> = ({
   eliminando = false,
   bloqueado = false,
 
+  labelGuardar = 'Guardar',
+
   extraLeft,
   extraActions,
   extraAcciones,
@@ -87,7 +92,7 @@ const DetalleCatalogoLayout: React.FC<DetalleCatalogoLayoutProps> = ({
     ...(onGuardar
       ? [{
           key: 'guardar',
-          label: 'Guardar',
+          label: labelGuardar,
           icon: <SaveOutlined />,
           tipo: 'primary' as const,
           loading: guardando,
@@ -154,7 +159,7 @@ const DetalleCatalogoLayout: React.FC<DetalleCatalogoLayoutProps> = ({
         }]
       : []),
     ...(extraAcciones ?? []).map((a) => ({ ...a, prioridad: a.prioridad ?? 50 })),
-  ], [onGuardar, guardando, modo, bloqueado, eliminando, onCancelar, onEditar, onInactivar, onEliminar, extraAcciones]);
+  ], [onGuardar, guardando, modo, bloqueado, eliminando, onCancelar, onEditar, onInactivar, onEliminar, extraAcciones, labelGuardar]);
 
   // Estado LOADING inicial (sin datos previos)
   if (loading && !dataDisponible) {

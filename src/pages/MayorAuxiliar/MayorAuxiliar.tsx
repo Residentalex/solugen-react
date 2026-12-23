@@ -24,6 +24,8 @@ interface MayorAuxiliarItem {
   documentoNoDocumento: string;
   documentoNombre: string;
   entidadNombre: string;
+  nota: string;
+  concepto: string;
   cuentaContableNoCuenta: string;
   cuentaContableNombre: string;
   tipoAsiento: string;
@@ -115,7 +117,7 @@ const agruparPorDocumento = (items: MayorAuxiliarItem[]): GrupoDocumento[] => {
     grupos.push({
       key: codigo,
       codigo,
-      nombre: itemsDoc[0].documentoNombre,
+      nombre: codigo === 'Existencia' ? 'Balance Inicial' : itemsDoc[0].documentoNombre,
       minFecha: itemsDoc[0].fechaDocumento,
       maxFecha: itemsDoc[itemsDoc.length - 1].fechaDocumento,
       totalDebe: itemsDoc.filter((i) => i.tipoAsiento.trim() === 'Debito').reduce((s, i) => s + i.montoAlterno, 0),
@@ -128,7 +130,7 @@ const agruparPorDocumento = (items: MayorAuxiliarItem[]): GrupoDocumento[] => {
 
 const columnasDetallado = [
   { title: 'Fecha', dataIndex: 'fechaDocumento', key: 'fechaDocumento', width: 100, render: (v: string) => dayjs(v).format('DD/MM/YYYY') },
-  { title: 'Documento', key: 'documento', width: 140, render: (_: any, r: MayorAuxiliarItem) => r.documentoCodigo === 'Existencia' ? 'Balance Anterior' : `${r.documentoCodigo}-${r.documentoNoDocumento}` },
+  { title: 'Documento', key: 'documento', width: 140, render: (_: any, r: MayorAuxiliarItem) => r.documentoCodigo === 'Existencia' ? 'Balance Inicial' : `${r.documentoCodigo}-${r.documentoNoDocumento}` },
   { title: 'No. Cuenta', dataIndex: 'cuentaContableNoCuenta', key: 'cuentaContableNoCuenta', width: 120 },
   { title: 'Nombre Cuenta', key: 'cuentaContableNombre', width: 200, render: (_: any, r: MayorAuxiliarItem) => toTitleCase(r.cuentaContableNombre) },
   { title: 'Tipo', dataIndex: 'tipoAsiento', key: 'tipoAsiento', width: 80 },
@@ -346,11 +348,13 @@ const MayorAuxiliar: React.FC = () => {
     const filtroDoc = tipoDocumento || 'Todos';
 
     if (detallado) {
-      const columnHeaders = ['Fecha', 'Documento', 'Entidad', 'Debito', 'Credito', 'Balance'];
+      const columnHeaders = ['Fecha', 'Documento', 'Entidad', 'Concepto', 'Nota', 'Debito', 'Credito', 'Balance'];
       const dataRows = datosFiltrados.map((r) => [
         dayjs(r.fechaDocumento).format('DD/MM/YYYY'),
-        r.documentoCodigo === 'Existencia' ? 'Balance Anterior' : `${r.documentoCodigo}-${r.documentoNoDocumento}`,
+        r.documentoCodigo === 'Existencia' ? 'Balance Inicial' : `${r.documentoCodigo}-${r.documentoNoDocumento}`,
         r.entidadNombre,
+        r.concepto ?? '',
+        r.nota ?? '',
         r.tipoAsiento.trim() === 'Debito' ? r.montoAlterno : 0,
         r.tipoAsiento.trim() === 'Credito' ? r.montoAlterno : 0,
         r.balance,
@@ -368,14 +372,14 @@ const MayorAuxiliar: React.FC = () => {
         columnHeaders,
         dataRows,
         sheetName: 'MayorAuxiliar',
-        columnWidths: [{ wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 16 }],
-        numericColumns: [3, 4, 5],
+        columnWidths: [{ wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 24 }, { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 16 }],
+        numericColumns: [5, 6, 7],
       });
     } else {
       const columnHeaders = ['Codigo', 'Nombre', 'Desde', 'Hasta', 'Total Debito', 'Total Credito'];
       const dataRows = gruposDocumento.map((g) => [
         g.codigo,
-        g.codigo === 'Existencia' ? 'Balance Anterior' : g.nombre,
+        g.codigo === 'Existencia' ? 'Balance Inicial' : g.nombre,
         dayjs(g.minFecha).format('DD/MM/YYYY'),
         dayjs(g.maxFecha).format('DD/MM/YYYY'),
         g.totalDebe,
@@ -409,11 +413,13 @@ const MayorAuxiliar: React.FC = () => {
     const busqueda = busquedaPorCuenta[resultado.cuenta.noCuenta] || '';
     const itemsCuenta = filtrarItems(resultado.items, busqueda);
 
-    const columnHeaders = ['Fecha', 'Documento', 'Entidad', 'Debito', 'Credito', 'Balance'];
+    const columnHeaders = ['Fecha', 'Documento', 'Entidad', 'Concepto', 'Nota', 'Debito', 'Credito', 'Balance'];
     const dataRows = itemsCuenta.map((r) => [
       dayjs(r.fechaDocumento).format('DD/MM/YYYY'),
-      r.documentoCodigo === 'Existencia' ? 'Balance Anterior' : `${r.documentoCodigo}-${r.documentoNoDocumento}`,
+      r.documentoCodigo === 'Existencia' ? 'Balance Inicial' : `${r.documentoCodigo}-${r.documentoNoDocumento}`,
       r.entidadNombre,
+      r.concepto ?? '',
+      r.nota ?? '',
       r.tipoAsiento.trim() === 'Debito' ? r.montoAlterno : 0,
       r.tipoAsiento.trim() === 'Credito' ? r.montoAlterno : 0,
       r.balance,
@@ -431,8 +437,8 @@ const MayorAuxiliar: React.FC = () => {
       columnHeaders,
       dataRows,
       sheetName: `Cuenta_${resultado.cuenta.noCuenta}`,
-      columnWidths: [{ wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 16 }],
-      numericColumns: [3, 4, 5],
+      columnWidths: [{ wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 24 }, { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 16 }],
+      numericColumns: [5, 6, 7],
     });
   }, [obtenerCompanyInfo, fechas, tipoDocumento, busquedaPorCuenta]);
 
@@ -442,8 +448,8 @@ const MayorAuxiliar: React.FC = () => {
     const hastaStr = dayjs(fechas[1]).format('DD/MM/YYYY');
     const filtroDoc = tipoDocumento || 'Todos';
 
-    const columnHeaders = ['Fecha', 'Documento', 'Entidad', 'Debito', 'Credito', 'Balance'];
-    const columnWidths = [{ wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 16 }];
+    const columnHeaders = ['Fecha', 'Documento', 'Entidad', 'Concepto', 'Nota', 'Debito', 'Credito', 'Balance'];
+    const columnWidths = [{ wch: 12 }, { wch: 18 }, { wch: 22 }, { wch: 24 }, { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 16 }];
 
     const todasHeaders = ['No. Cuenta', 'Nombre Cuenta', ...columnHeaders];
     const todasColumnWidths = [{ wch: 14 }, { wch: 24 }, ...columnWidths];
@@ -452,8 +458,10 @@ const MayorAuxiliar: React.FC = () => {
         resultado.cuenta.noCuenta,
         resultado.cuenta.nombre,
         dayjs(r.fechaDocumento).format('DD/MM/YYYY'),
-        r.documentoCodigo === 'Existencia' ? 'Balance Anterior' : `${r.documentoCodigo}-${r.documentoNoDocumento}`,
+        r.documentoCodigo === 'Existencia' ? 'Balance Inicial' : `${r.documentoCodigo}-${r.documentoNoDocumento}`,
         r.entidadNombre,
+        r.concepto ?? '',
+        r.nota ?? '',
         r.tipoAsiento.trim() === 'Debito' ? r.montoAlterno : 0,
         r.tipoAsiento.trim() === 'Credito' ? r.montoAlterno : 0,
         r.balance,
@@ -474,14 +482,16 @@ const MayorAuxiliar: React.FC = () => {
         columnHeaders: todasHeaders,
         dataRows: todasRows,
         columnWidths: todasColumnWidths,
-        numericColumns: [5, 6, 7],
+        numericColumns: [7, 8, 9],
       },
       ...resultadosPorCuenta.map((resultado) => {
         const filtroCta = `${resultado.cuenta.noCuenta} - ${toTitleCase(resultado.cuenta.nombre)}`;
         const dataRows = resultado.items.map((r) => [
           dayjs(r.fechaDocumento).format('DD/MM/YYYY'),
-          r.documentoCodigo === 'Existencia' ? 'Balance Anterior' : `${r.documentoCodigo}-${r.documentoNoDocumento}`,
+          r.documentoCodigo === 'Existencia' ? 'Balance Inicial' : `${r.documentoCodigo}-${r.documentoNoDocumento}`,
           r.entidadNombre,
+          r.concepto ?? '',
+          r.nota ?? '',
           r.tipoAsiento.trim() === 'Debito' ? r.montoAlterno : 0,
           r.tipoAsiento.trim() === 'Credito' ? r.montoAlterno : 0,
           r.balance,
@@ -499,7 +509,7 @@ const MayorAuxiliar: React.FC = () => {
           columnHeaders,
           dataRows,
           columnWidths,
-          numericColumns: [3, 4, 5],
+          numericColumns: [5, 6, 7],
         };
       }),
     ];
@@ -659,7 +669,8 @@ const MayorAuxiliar: React.FC = () => {
                   placeholder="Buscar cuenta..."
                   value={nomCuenta}
                   readOnly
-                  style={{ width: '100%' }}
+                  style={{ width: '100%', cursor: 'pointer' }}
+                  onClick={() => setModalCuentaAbierto(true)}
                 />
                 <Button icon={<SearchOutlined />} onClick={() => setModalCuentaAbierto(true)} />
                 {cuentasSeleccionadas.length > 0 ? (
@@ -701,7 +712,7 @@ const MayorAuxiliar: React.FC = () => {
           <Row gutter={[16, 12]} style={{ marginTop: 12 }}>
             <Col xs={24} sm={12} md={6}>
               <Checkbox checked={balanceAnterior} onChange={(e) => setBalanceAnterior(e.target.checked)}>
-                Incluir Balance Anterior
+                Incluir Balance Inicial
               </Checkbox>
             </Col>
 

@@ -1036,13 +1036,22 @@ subTotal: res.subTotal ?? 0,
     { title: 'NCF', dataIndex: 'nCF', key: 'nCF', width: 130, render: (v: string, record: TransaccionAsociadaForm) => v || (record as any).ncf || '-' },
     { title: 'Monto Original', dataIndex: 'montoOriginal', key: 'montoOriginal', width: 130, align: 'right' as const, render: (v: number) => formatNumber(v ?? 0) },
     {
+      title: 'Retención',
+      key: 'retencion',
+      width: 120,
+      align: 'right' as const,
+      render: (_: any, record: TransaccionAsociadaForm) =>
+        record.origenCuenta === 'Debito' ? '' : formatNumber(record.retencion ?? 0),
+    },
+    {
       title: 'Acreditado/Abonado',
       key: 'pagado',
       width: 150,
       align: 'right' as const,
-      render: (_: any, record: TransaccionAsociadaForm) => (
-        <Text type="secondary">{formatNumber(record.pagado ?? 0)}</Text>
-      ),
+      render: (_: any, record: TransaccionAsociadaForm) =>
+        record.origenCuenta === 'Debito' ? '' : (
+          <Text type="secondary">{formatNumber(record.pagado ?? 0)}</Text>
+        ),
     },
     {
       title: 'Descuento',
@@ -1075,13 +1084,6 @@ subTotal: res.subTotal ?? 0,
           </div>
         );
       },
-    },
-    {
-      title: 'Retenciones',
-      key: 'retencion',
-      width: 120,
-      align: 'right' as const,
-      render: (_: any, record: TransaccionAsociadaForm) => formatNumber(record.retencion ?? 0),
     },
     {
       title: 'Monto',

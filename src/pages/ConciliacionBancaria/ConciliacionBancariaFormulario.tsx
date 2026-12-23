@@ -108,6 +108,10 @@ const ConciliacionBancariaFormulario: React.FC = () => {
   const [enTransito, setEnTransito] = useState<TransaccionConciliadaDTO[]>([]);
   const [transaccionesCargadas, setTransaccionesCargadas] = useState(false);
   const [enTransitoCargado, setEnTransitoCargado] = useState(false);
+  // Documentos vinculados a la conciliación que están en estado Borrador (tab "Documentos en Borrador").
+  const [borradores, setBorradores] = useState<TransaccionConciliadaDTO[]>([]);
+  const [borradoresCargado, setBorradoresCargado] = useState(false);
+  const [cargandoBorradores, setCargandoBorradores] = useState(false);
   // Movimiento cuyo modal de candidatos (mismo monto) está abierto; null = cerrado.
   const [movimientoModal, setMovimientoModal] = useState<MovimientoBancarioDTO | null>(null);
   // Modal de conciliación automática (movimientos con un solo candidato exacto).
@@ -1444,6 +1448,21 @@ const [cargandoFechaAnt, setCargandoFechaAnt] = useState(false);
       .catch(() => message.error('Error al cargar el resumen general'));
   }, [id, sucursalActiva]);
 
+  // Cargar documentos vinculados en estado Borrador (bajo demanda al abrir su tab).
+  const cargarBorradores = useCallback(async () => {
+    if (mode !== 'editar' || !id) return;
+    setCargandoBorradores(true);
+    try {
+      const res = await conciliacionBancariaApi.obtenerBorradores(sucursalActiva, parseInt(id));
+      setBorradores(res);
+      setBorradoresCargado(true);
+    } catch (err: any) {
+      message.error(extraerMensajeError(err, 'Error al cargar documentos en borrador'));
+    } finally {
+      setCargandoBorradores(false);
+    }
+  }, [mode, id, sucursalActiva]);
+
   // Cargar todos los datos de la conciliación al abrir en modo edición.
   // Unifica la carga de transacciones conciliadas, en tránsito y resumen general.
   useEffect(() => {
@@ -2273,6 +2292,64 @@ const [cargandoFechaAnt, setCargandoFechaAnt] = useState(false);
     },
   ];
 
+  // Columnas del tab "Documentos en Borrador": documentos vinculados a la conciliación
+  // que aún no han sido aplicados (CTRANSAC.REGISTRADO = 'F').
+  const borradoresColumns = [
+    {
+      title: 'Documento',
+      key: 'documento',
+      width: 160,
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) =>
+        `${a.tipoDoc}-${a.numDoc}`.localeCompare(`${b.tipoDoc}-${b.numDoc}`),
+      render: (_: unknown, r: TransaccionConciliadaDTO) => (
+        <a
+          className="paces-doc-link"
+          onClick={() => window.open(r.tipoDoc === 'SPA' ? `/FSPA/${r.transacId}` : `/FTransBanco/${r.transacId}`, '_blank')}
+        >
+          {r.tipoDoc}-{r.numDoc}
+        </a>
+      ),
+    },
+    {
+      title: 'Fecha',
+      dataIndex: 'fecha',
+      key: 'fecha',
+      width: 110,
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) => (a.fecha || '').localeCompare(b.fecha || ''),
+      render: (f: string) => formatDate(f),
+    },
+    {
+      title: 'Tipo de Documento',
+      dataIndex: 'nombreTipoDoc',
+      key: 'nombreTipoDoc',
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) => (a.nombreTipoDoc || '').localeCompare(b.nombreTipoDoc || ''),
+      render: (val: string) => <Text>{val || '-'}</Text>,
+    },
+    {
+      title: 'Entidad',
+      dataIndex: 'entidad',
+      key: 'entidad',
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) => (a.entidad || '').localeCompare(b.entidad || ''),
+      render: (val: string) => <Text>{val || '-'}</Text>,
+    },
+    {
+      title: 'Monto',
+      dataIndex: 'monto',
+      key: 'monto',
+      width: 130,
+      align: 'right' as const,
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) => Number(a.monto || 0) - Number(b.monto || 0),
+      render: (val: number) => <Text strong>{fmtMonto(val)}</Text>,
+    },
+    {
+      title: 'D/C',
+      dataIndex: 'debCred',
+      key: 'debCred',
+      width: 80,
+      render: (val: string) => (val === 'D' ? 'Débito' : 'Crédito'),
+    },
+  ];
+
   // Columnas del modal de candidatos con el mismo monto (específico de esta pantalla)
   const candidatosColumns = [
     {
@@ -2693,6 +2770,8 @@ const [cargandoFechaAnt, setCargandoFechaAnt] = useState(false);
               if (mode === 'editar' && !movimientosCargados) void cargarMovimientos().catch(() => {});
             } else if (key === 'transito' || key === 'resumentransito') {
               if (!transitoCargado) cargarTodo();
+            } else if (key === 'borradores') {
+              if (!borradoresCargado) void cargarBorradores();
             }
           }}
           items={[
@@ -2967,6 +3046,24 @@ const [cargandoFechaAnt, setCargandoFechaAnt] = useState(false);
                 </>
               ),
             },
+            ...(mode === 'editar' ? [
+              {
+                key: 'borradores',
+                label: borradoresCargado ? `Documentos en Borrador (${borradores.length})` : 'Documentos en Borrador',
+                children: (
+                  <Table
+                    dataSource={borradores}
+                    columns={borradoresColumns}
+                    rowKey="transacId"
+                    size="small"
+                    loading={cargandoBorradores}
+                    pagination={{ pageSize: 50, showSizeChanger: true }}
+                    scroll={{ x: 700 }}
+                    locale={{ emptyText: 'No hay documentos vinculados en estado Borrador' }}
+                  />
+                ),
+              },
+            ] : []),
           ]}
         />
         </Spin>

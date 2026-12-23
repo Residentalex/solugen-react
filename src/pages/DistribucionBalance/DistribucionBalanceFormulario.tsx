@@ -77,6 +77,7 @@ const DistribucionBalanceFormulario: React.FC<DistribucionBalanceFormularioProps
   const mode: 'crear' | 'editar' = id ? 'editar' : 'crear';
   const codigoPantalla = tipoEntidad === 'SUP' ? 'FDBASUP' : 'FDBACLI';
   const entidadLabel = tipoEntidad === 'SUP' ? 'Suplidor' : 'Cliente';
+  const navigationConfirmedRef = useFormularioNavigation();
 
   // ===== States =====
   const [loading, setLoading] = useState(false);
@@ -277,6 +278,7 @@ const DistribucionBalanceFormulario: React.FC<DistribucionBalanceFormularioProps
         const msg = err?.response?.data?.errorMessage || 'Error al cargar el documento';
         message.error(msg);
         setLoadingError(true);
+        navigationConfirmedRef.current = true;
         navigate(`/${codigoPantalla}`, { replace: true });
       })
       .finally(() => setLoading(false));
@@ -316,8 +318,10 @@ const DistribucionBalanceFormulario: React.FC<DistribucionBalanceFormularioProps
       onOk: () => {
         setEditingField(null);
         if (mode === 'crear') {
+          navigationConfirmedRef.current = true;
           navigate(`/${codigoPantalla}`, { replace: true });
         } else if (id) {
+          navigationConfirmedRef.current = true;
           navigate(`/${codigoPantalla}/${id}`, { replace: true });
         }
       },
@@ -461,10 +465,12 @@ const DistribucionBalanceFormulario: React.FC<DistribucionBalanceFormularioProps
       if (mode === 'crear') {
         const result = await distribucionBalanceApi.crear(sucursalActiva, dto);
         message.success('Distribución de Balance creada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/${codigoPantalla}/${result.id}`, { replace: true });
       } else {
         await distribucionBalanceApi.actualizar(sucursalActiva, dto);
         message.success('Distribución de Balance actualizada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/${codigoPantalla}/${id}`, { replace: true });
       }
     } catch (err: any) {

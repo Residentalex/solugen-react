@@ -69,8 +69,15 @@ import { exportToExcel, getCompanyName } from '../../utils/exportToExcel';
 
 - Todo `<Select>` se importa desde el wrapper compartido `src/components/Select.tsx`, nunca directamente de `'antd'`.
 - El wrapper fija `listHeight = 170` (5 filas visibles con scroll despues) y expone `Select.Option` / `Select.OptGroup`.
+- El wrapper activa `showSearch` por defecto (se respeta si el caller pasa `showSearch={false}`).
+- Con la prop `options` (array) y sin `optionFilterProp`/`filterOption` del caller, el wrapper busca por `['label', 'value']` (label visible y value/codigo). Con children (`Select.Option`) no se fuerza `optionFilterProp` para conservar el filtrado nativo por texto.
 - Unica excepcion permitida: importar el tipo `SelectProps` desde `'antd'`, o usar componentes que envuelvan Select (`MonedaDocumentoSelect`, `PageSizeSelect`, `BuscarEntidadSelect`, etc.).
 - Si el modulo ya no usa `<Select>`, no dejar imports del wrapper sin usar; eliminar la linea completa.
+
+## Campos de texto con lupa que abren modal
+
+- Todo campo `Input` en modo `readOnly` que tenga un boton/lupa que abre un modal (BuscarEntidad, BuscarConcepto, BuscarPlantilla, etc.) debe abrir el modal **tambien** al hacer clic sobre el campo de texto, no solo desde el boton.
+- El `onClick` del `Input` debe respetar los mismos estados de bloqueo/deshabilitado que el boton (`procesando`, `bloqueado`, `ocupadoRef`, `disabled`), y exponer `cursor: 'pointer'` (o `'not-allowed'` cuando aplica).
 
 ## Referencia bajo demanda
 
@@ -249,6 +256,15 @@ Reglas:
 - `DetalleToolbar.extraButtons` es solo para controles (Switch, Tag, Divider, Select); los botones de acción van en `extraAcciones`.
 - No renderizar dos toolbars en la misma pantalla (prohibido `FormularioToolbar` + `DetalleCatalogoLayout` en la misma pantalla).
 
+## Anular y período contable
+
+- La acción **Anular** no se condiciona al período contable. Un documento de período cerrado se puede anular desde el detalle.
+- Con período cerrado, `ModalAnular` deshabilita "Fecha del Documento" y el usuario debe elegir la fecha del día (o una fecha posterior al cierre); el reverso se crea en el período abierto.
+- `fechaMinima` se pasa a `ModalAnular` con el valor `fecha de cierre de la sucursal + 1 día`, tomado de `useCompanyStore().data.fechasCierre[sucursalActiva]`.
+- Si el período está cerrado pero no hay fecha de cierre cargada, se pasa `periodoCerradoSinCierre` para bloquear la anulación con aviso explícito; nunca degradar a "período abierto".
+- Las demás acciones (`editar`, `aplicar`, `postear`, `revisado`, `desaplicar`, `reversar`) **sí** siguen bloqueadas con período cerrado en `DetalleToolbar`.
+- El payload de anulación debe enviar la fecha elegida en `fechaDocumento`; el campo `fechaAnulacion` no existe en los DTOs.
+
 ## Filtros tipo Excel en columnas
 
 Existe un componente compartido `src/components/FiltroSeleccionDropdown.tsx` que implementa filtros estilo Excel en columnas de tablas:
@@ -388,3 +404,9 @@ Ejemplo:
   ocultos={[{ name: 'ncf' }, { name: 'referencia' }, { name: 'tasa', editor: 'number' }, { name: 'moneda' }]}
 />
 ```
+
+## Documentos Asociados en Solicitud de Pago (FSPA)
+
+- En el tab "Documentos Asociados" de `SolicitudPagoDetalle.tsx` y en la tabla de documentos del `SolicitudPagoFormulario.tsx`, la columna **Retención** va entre **Monto Original** y **Acreditado/Abonado**.
+- Regla por `origenCuenta`: si es `Debito` (documento de pago: Nota de Débito, Transacción Bancaria, recibos) las celdas **Retención** y **Abonado/Pagado** quedan vacías; si es `Credito` (facturas/CxP) se muestran. El backend envía el valor como texto (`Debito`/`Credito`) por `JsonStringEnumConverter`.
+- `TransaccionesAsociadasCard` expone la prop `mostrarRetencion` (default `false`). La columna y la regla de `Debito` solo aplican cuando la prop está activa; no activarla en otros módulos sin decisión explícita.

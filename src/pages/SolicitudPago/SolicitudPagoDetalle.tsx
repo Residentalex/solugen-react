@@ -523,6 +523,7 @@ const SolicitudPagoDetalle: React.FC = () => {
                       documentos={(data as any)?.transaccionesAsociadas || []}
                       readOnly={false}
                       ocultarPerdida
+                      mostrarRetencion
                     />
                   ),
                 },
@@ -623,6 +624,7 @@ const SolicitudPagoDetalle: React.FC = () => {
                     documentos={(data as any)?.transaccionesAsociadas || []}
                     readOnly={false}
                     ocultarPerdida
+                    mostrarRetencion
                   />
                 ),
               },

@@ -188,6 +188,7 @@ const Ofertas: React.FC = () => {
           onPageSizeChange={(v) => { setPageSize(v); }}
           onReload={() => refetch()}
           onExportarExcel={handleExportarExcel}
+          onNuevo={() => navigate(`${prefijoRuta}/FOfertas/nuevo`)}
         />
 
         <Table<OfertaDTO>

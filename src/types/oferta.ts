@@ -12,6 +12,7 @@ export interface DetalleOfertaDTO {
   ofertaID: string;
   codigo: string;
   articulo: string;
+  precioActual: number;
   precio: number;
   cantidad: number;
   cantidadOferta: number;

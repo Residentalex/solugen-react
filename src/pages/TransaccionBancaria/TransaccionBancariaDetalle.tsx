@@ -11,7 +11,9 @@ import {
   PrinterOutlined,
 } from '@ant-design/icons';
 import DetalleToolbar from '../../components/DetalleToolbar';
+import dayjs from 'dayjs';
 import { useAuthStore } from '../../stores/authStore';
+import { useCompanyStore } from '../../stores/companyStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useScreenConfig } from '../../hooks/useScreenConfig';
 import { apiClient } from '../../api/client';
@@ -98,6 +100,7 @@ const TransaccionBancariaDetalle: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const sucursalActiva = useAuthStore((s: any) => s.sucursalActiva);
+  const { data: { fechasCierre } } = useCompanyStore();
   const setActiveModule = useUIStore((s: any) => s.setActiveModule);
   const setPageTitleOverride = useUIStore((s: any) => s.setPageTitleOverride);
   const { screenCode, documentCode } = useScreenConfig();
@@ -326,7 +329,7 @@ const TransaccionBancariaDetalle: React.FC = () => {
     }
   };
 
-  const handleAnularConfirm = async (dataAnular: { fecha: string; motivo: string }) => {
+  const handleAnularConfirm = async (dataAnular: { fecha: string; motivo: string; recrearAsientos?: boolean }) => {
     if (!rawData) return;
     setSaving(true);
     try {
@@ -334,6 +337,7 @@ const TransaccionBancariaDetalle: React.FC = () => {
         ...rawData,
         fechaDocumento: dataAnular.fecha,
         nota: `${rawData.nota || ''} Documento anulado por: ${dataAnular.motivo}.`,
+        recrearAsientos: dataAnular.recrearAsientos ?? false,
       };
       await transaccionBancariaApi.anular(sucursalActiva, dto as any);
       message.success('Documento anulado exitosamente');
@@ -679,6 +683,12 @@ const TransaccionBancariaDetalle: React.FC = () => {
         documento={`${data?.documento?.codigo || data?.codigoTipo || ''}-${data?.noDocumento || ''}`}
         fechaDocumento={rawData?.fechaDocumento || ''}
         periodoCerrado={esCerrado}
+        periodoCerradoSinCierre={esCerrado && !fechasCierre?.[sucursalActiva]}
+        fechaMinima={
+          esCerrado && fechasCierre?.[sucursalActiva]
+            ? dayjs(fechasCierre[sucursalActiva]).add(1, 'day').format('YYYY-MM-DD')
+            : undefined
+        }
       />
 
       <Modal

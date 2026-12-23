@@ -241,6 +241,8 @@ const FacturaPOSFormulario: React.FC = () => {
   // Backup de impuestos para restaurar cuando el concepto deje de ser noImpuesto
   const impuestosBackupRef = useRef<Map<number, { impuesto?: any; porcentajeImpuesto: number }>>(new Map());
 
+  const navigationConfirmedRef = useFormularioNavigation();
+
   const openFieldEditor = (field: string) => {
     const val = form.getFieldValue(field);
     const defaultVal = field === 'tasa' ? 1 : field === 'diasCredito' ? 0 : '';
@@ -401,8 +403,10 @@ const FacturaPOSFormulario: React.FC = () => {
       onOk: () => {
         setEditingField(null);
         if (mode === 'crear') {
+          navigationConfirmedRef.current = true;
           navigate('/FPV', { replace: true });
         } else if (id) {
+          navigationConfirmedRef.current = true;
           navigate(`/FPV/${id}`, { replace: true });
         }
       },
@@ -490,10 +494,12 @@ const FacturaPOSFormulario: React.FC = () => {
       if (mode === 'crear') {
         const result = await facturaPOSApi.crear(sucursalActiva, dto);
         message.success('Factura POS creada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/FPV/${result.id}`, { replace: true });
       } else {
         await facturaPOSApi.actualizar(sucursalActiva, dto);
         message.success('Factura POS actualizada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/FPV/${id}`, { replace: true });
       }
     } catch (err: any) {

@@ -5,6 +5,7 @@ import type {
   PromocionDTO,
   PromocionCatalogoFamiliaDTO,
   PromocionCatalogoGrupoDTO,
+  PromocionCuponesDTO,
 } from '../types/promocion';
 
 const BASE = '/Promocion';
@@ -71,8 +72,8 @@ export const promocionApi = {
     return data;
   },
 
-  obtenerCupones: async (sucursal: number, id: string): Promise<number> => {
-    const { data } = await apiClient.get<ApiResponse<number>>(
+  obtenerCupones: async (sucursal: number, id: string): Promise<PromocionCuponesDTO> => {
+    const { data } = await apiClient.get<ApiResponse<PromocionCuponesDTO>>(
       `${BASE}/${sucursal}/${encodeURIComponent(id)}/cupones`
     );
     return data.data;

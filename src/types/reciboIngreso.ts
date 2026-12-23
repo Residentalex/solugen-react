@@ -34,6 +34,8 @@ export interface TransaccionAsociadaDTO {
   fecha?: string;
   sucursal?: string;
   retencion?: number;
+  /** Origen de la cuenta del documento: "Debito" | "Credito" | "Desconocido". */
+  origenCuenta?: string;
   montoOriginal: number;
   pagado: number;
   saldoPendiente: number;

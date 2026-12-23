@@ -15,8 +15,8 @@ interface FiltrosDocumentoProps {
   };
   /** Callback al aplicar filtros (recibe los nuevos valores) */
   onAplicar: (filtros: { desde?: string; hasta?: string; estado?: string | number }) => void;
-  /** Opciones de estado disponibles */
-  opcionesEstado: { value: string | number; label: string }[];
+  /** Opciones de estado disponibles. Si no llegan opciones no se muestra el bloque Estado */
+  opcionesEstado?: { value: string | number; label: string }[];
   /** Rango de fechas por defecto (para no contarlo como filtro activo) */
   rangoDefault?: { desde: string; hasta: string };
   /** Filtros adicionales que se renderizan debajo del periodo */
@@ -58,6 +58,10 @@ const FiltrosDocumento: React.FC<FiltrosDocumentoProps> = ({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<{ desde?: string; hasta?: string; estado?: string | number }>({});
 
+  /* Listados que manejan el estado con pestanas (p. ej. FConcil) no pasan opciones:
+     no se renderiza el selector ni se cuenta 'estado' como filtro activo. */
+  const hayOpcionesEstado = (opcionesEstado?.length ?? 0) > 0;
+
   const abrirPopover = () => {
     setDraft({ ...filtros });
     setOpen(true);
@@ -81,9 +85,9 @@ const FiltrosDocumento: React.FC<FiltrosDocumentoProps> = ({
     } else if (filtros.desde || filtros.hasta) {
       count++;
     }
-    if (filtros.estado !== undefined) count++;
+    if (hayOpcionesEstado && filtros.estado !== undefined) count++;
     return count;
-  }, [filtros, rangoDefault]);
+  }, [filtros, rangoDefault, hayOpcionesEstado]);
 
   return (
     <Popover
@@ -155,17 +159,19 @@ const FiltrosDocumento: React.FC<FiltrosDocumentoProps> = ({
 
           {extraFiltros}
 
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ marginBottom: 4, color: '#666', fontSize: 13 }}>Estado</div>
-            <Select
-              style={{ width: '100%' }}
-              value={draft.estado}
-              onChange={(val) => setDraft({ ...draft, estado: val })}
-              placeholder="Todos"
-              allowClear
-              options={opcionesEstado}
-            />
-          </div>
+          {hayOpcionesEstado && (
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ marginBottom: 4, color: '#666', fontSize: 13 }}>Estado</div>
+              <Select
+                style={{ width: '100%' }}
+                value={draft.estado}
+                onChange={(val) => setDraft({ ...draft, estado: val })}
+                placeholder="Todos"
+                allowClear
+                options={opcionesEstado}
+              />
+            </div>
+          )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
             <Button onClick={handleLimpiar}>Limpiar</Button>

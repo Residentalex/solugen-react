@@ -79,6 +79,8 @@ export const conciliacionBancariaApi = {
       queryParams.numeroCta = params.documento;
     }
     if (params.numeroCta) queryParams.numeroCta = params.numeroCta;
+    if (params.estado === 0) queryParams.aplicada = 'F';
+    else if (params.estado === 1) queryParams.aplicada = 'T';
     const { data } = await apiClient.get<ApiResponse<ConciliacionBancariaVistaDTO[]>>(
       `${BASE}/${sucursal}`, { params: queryParams }
     );
@@ -284,6 +286,17 @@ export const conciliacionBancariaApi = {
   ): Promise<TransaccionConciliadaDTO[]> => {
     const { data } = await apiClient.get<ApiResponse<TransaccionConciliadaDTO[]>>(
       `${BASE}/${sucursal}/${concilId}/en-transito`
+    );
+    return data.data || [];
+  },
+
+  /** Obtener documentos vinculados a la conciliación que están en estado Borrador */
+  obtenerBorradores: async (
+    sucursal: number,
+    concilId: number
+  ): Promise<TransaccionConciliadaDTO[]> => {
+    const { data } = await apiClient.get<ApiResponse<TransaccionConciliadaDTO[]>>(
+      `${BASE}/${sucursal}/${concilId}/borradores`
     );
     return data.data || [];
   },

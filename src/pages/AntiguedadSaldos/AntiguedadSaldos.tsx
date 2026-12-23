@@ -904,7 +904,8 @@ const AntiguedadSaldos: React.FC<{ tipoEntidad: string }> = ({ tipoEntidad }) =>
                   placeholder={`Buscar ${entidadLabel.toLowerCase()}...`}
                   value={toTitleCase(nomEntidad)}
                   readOnly
-                  style={{ width: '100%' }}
+                  style={{ width: '100%', cursor: procesando ? 'not-allowed' : 'pointer' }}
+                  onClick={() => { if (!procesando) abrirModalEntidad(); }}
                 />
                 <Button icon={<SearchOutlined />} onClick={abrirModalEntidad} disabled={procesando} />
                 {nomEntidad ? (

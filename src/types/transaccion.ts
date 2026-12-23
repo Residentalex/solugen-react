@@ -59,6 +59,7 @@ export interface TransaccionDTO {
   nombreEntidad?: string;
   tipoEntidad?: string;
   numeroCuenta?: string;
+  turno?: number;
   diasCredito?: number;
   referencia?: string;
   idExterno?: number;
@@ -75,6 +76,8 @@ export interface TransaccionDTO {
   total: number;
   estado: string | number;
   periodo: number;
+  /** Anulación: recrear los asientos del original y del reverso en lugar de borrarlos (default false). */
+  recrearAsientos?: boolean;
   debitado?: number;
   acreditado?: number;
   ctaBancaria?: string;

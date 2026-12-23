@@ -109,6 +109,7 @@ const ProveedorDetalle = React.lazy(() => import('./pages/Proveedores/ProveedorD
 const Bancos = React.lazy(() => import('./pages/Bancos/Bancos'));
 const Ofertas = React.lazy(() => import('./pages/Ofertas/Ofertas'));
 const OfertaDetalle = React.lazy(() => import('./pages/Ofertas/OfertaDetalle'));
+const OfertaFormulario = React.lazy(() => import('./pages/Ofertas/OfertaFormulario'));
 const CuentasBancarias = React.lazy(() => import('./pages/CuentasBancarias/CuentasBancarias'));
 const FTransBanco = React.lazy(() => import('./pages/CuentasBancarias/CuentaBancariaDetalle'));
 const CuentaBancariaFormulario = React.lazy(() => import('./pages/CuentasBancarias/CuentaBancariaFormulario'));
@@ -212,16 +213,19 @@ const ImportarInventario = React.lazy(() => import('./pages/ImportarInventario/I
 const ImportarDocBanco = React.lazy(() => import('./pages/ImportarDocBanco/ImportarDocBanco'));
 const ActualizacionCostos = React.lazy(() => import('./pages/ActualizacionCostos/ActualizacionCostos'));
 const AntiguedadSaldos = React.lazy(() => import('./pages/AntiguedadSaldos/AntiguedadSaldos'));
+const FacturasPorCobrar = React.lazy(() => import('./pages/FacturasPorCobrar/FacturasPorCobrar'));
 const DetalleSuplidor = React.lazy(() => import('./pages/AntiguedadSaldos/DetalleSuplidor'));
 const AntiguedadSaldosDVC = React.lazy(() => import('./pages/AntiguedadSaldosDVC/AntiguedadSaldosDVC'));
 const FacturasVencidas = React.lazy(() => import('./pages/FacturasVencidas/FacturasVencidas'));
 const MayorAuxiliar = React.lazy(() => import('./pages/MayorAuxiliar/MayorAuxiliar'));
+const BalanzaComprobacion = React.lazy(() => import('./pages/BalanzaComprobacion/BalanzaComprobacion'));
 const DiarioGeneral = React.lazy(() => import('./pages/DiarioGeneral/DiarioGeneral'));
 const TransaccionNoCuadrada = React.lazy(() => import('./pages/TransaccionNoCuadrada/TransaccionNoCuadrada'));
 const IntegridadAsientos = React.lazy(() => import('./pages/IntegridadAsientos/IntegridadAsientos'));
 const DocumentoSinAsiento = React.lazy(() => import('./pages/DocumentoSinAsiento/DocumentoSinAsiento'));
 const ReporteIntegridadAuxiliares = React.lazy(() => import('./pages/ReporteIntegridadAuxiliares/ReporteIntegridadAuxiliares'));
 const AsientosInventario = React.lazy(() => import('./pages/AsientosInventario/AsientosInventario'));
+const ReporteVentas = React.lazy(() => import('./pages/ReporteVentas/ReporteVentas'));
 const DocumentosAnulados = React.lazy(() => import('./pages/DocumentosAnulados/DocumentosAnulados'));
 const CierreInventario = React.lazy(() => import('./pages/CierreInventario/CierreInventario'));
 const CierreDetalle = React.lazy(() => import('./pages/CierreInventario/CierreDetalle'));
@@ -516,6 +520,8 @@ const App: React.FC = () => {
             <Route path="MSUP/:codigo" element={<ProveedorDetalle />} />
             <Route path="MBanco" element={<Bancos />} />
             <Route path="FOfertas" element={<Ofertas />} />
+            <Route path="FOfertas/nuevo" element={<OfertaFormulario mode="crear" />} />
+            <Route path="FOfertas/:codigo/editar" element={<OfertaFormulario mode="editar" />} />
             <Route path="FOfertas/:codigo" element={<OfertaDetalle />} />
             <Route path="MCuentaBanco" element={<CuentasBancarias />} />
             <Route path="MCuentaBanco/nuevo" element={<CuentaBancariaFormulario mode="crear" />} />
@@ -587,18 +593,21 @@ const App: React.FC = () => {
           <Route path="RMovimientosPorFecha" element={<RMovimientosPorFecha />} />
           <Route path="OActualizacionCostos" element={<ActualizacionCostos />} />
           <Route path="RAntiguedaCXC" element={<AntiguedadSaldos tipoEntidad="CLI" />} />
+            <Route path="RPVCXC" element={<FacturasPorCobrar />} />
           <Route path="RAntiguedadCXP" element={<AntiguedadSaldos tipoEntidad="SUP" />} />
           <Route path="RAntiguedaCXC/detalle" element={<DetalleSuplidor />} />
           <Route path="RAntiguedadCXP/detalle" element={<DetalleSuplidor />} />
           <Route path="RAntiguedadSaldoDVC" element={<AntiguedadSaldosDVC />} />
           <Route path="RFACVEN" element={<FacturasVencidas />} />
             <Route path="RMayorAux" element={<MayorAuxiliar />} />
+            <Route path="RBalanzaComp" element={<BalanzaComprobacion />} />
             <Route path="RDiarioGeneral" element={<DiarioGeneral />} />
             <Route path="RTransNoCuadrada" element={<TransaccionNoCuadrada />} />
             <Route path="RIntegridadAsientos" element={<IntegridadAsientos />} />
             <Route path="RDocumentoSinAsiento" element={<DocumentoSinAsiento />} />
             <Route path="RIntegridadAux" element={<ReporteIntegridadAuxiliares />} />
             <Route path="RAsientosInventario" element={<AsientosInventario />} />
+            <Route path="RVentas" element={<ReporteVentas />} />
             <Route path="RDocumentosAnulados" element={<DocumentosAnulados />} />
             <Route path="ORepostear" element={<Repostear />} />
           <Route path="notificaciones" element={<Notificaciones />} />
@@ -805,6 +814,8 @@ const App: React.FC = () => {
             <Route path="MSUP/:codigo" element={<ProveedorDetalle />} />
             <Route path="MBanco" element={<Bancos />} />
             <Route path="FOfertas" element={<Ofertas />} />
+            <Route path="FOfertas/nuevo" element={<OfertaFormulario mode="crear" />} />
+            <Route path="FOfertas/:codigo/editar" element={<OfertaFormulario mode="editar" />} />
             <Route path="FOfertas/:codigo" element={<OfertaDetalle />} />
             <Route path="MCuentaBanco" element={<CuentasBancarias />} />
             <Route path="MCuentaBanco/nuevo" element={<CuentaBancariaFormulario mode="crear" />} />
@@ -874,18 +885,21 @@ const App: React.FC = () => {
           <Route path="RMOVDOC" element={<Rmovdoc />} />
           <Route path="OActualizacionCostos" element={<ActualizacionCostos />} />
           <Route path="RAntiguedaCXC" element={<AntiguedadSaldos tipoEntidad="CLI" />} />
+            <Route path="RPVCXC" element={<FacturasPorCobrar />} />
           <Route path="RAntiguedadCXP" element={<AntiguedadSaldos tipoEntidad="SUP" />} />
           <Route path="RAntiguedaCXC/detalle" element={<DetalleSuplidor />} />
           <Route path="RAntiguedadCXP/detalle" element={<DetalleSuplidor />} />
           <Route path="RAntiguedadSaldoDVC" element={<AntiguedadSaldosDVC />} />
           <Route path="RFACVEN" element={<FacturasVencidas />} />
             <Route path="RMayorAux" element={<MayorAuxiliar />} />
+            <Route path="RBalanzaComp" element={<BalanzaComprobacion />} />
             <Route path="RDiarioGeneral" element={<DiarioGeneral />} />
             <Route path="RTransNoCuadrada" element={<TransaccionNoCuadrada />} />
             <Route path="RIntegridadAsientos" element={<IntegridadAsientos />} />
             <Route path="RDocumentoSinAsiento" element={<DocumentoSinAsiento />} />
             <Route path="RIntegridadAux" element={<ReporteIntegridadAuxiliares />} />
             <Route path="RAsientosInventario" element={<AsientosInventario />} />
+            <Route path="RVentas" element={<ReporteVentas />} />
             <Route path="RDocumentosAnulados" element={<DocumentosAnulados />} />
             <Route path="ORepostear" element={<Repostear />} />
           <Route path="notificaciones" element={<Notificaciones />} />

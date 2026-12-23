@@ -10,6 +10,7 @@ import {
   Modal,
   Space,
   Tag,
+  Tooltip,
   Typography,
   Upload,
 } from 'antd';
@@ -17,8 +18,10 @@ import {
   CloudUploadOutlined,
   DesktopOutlined,
   DownloadOutlined,
+  MobileOutlined,
   RobotOutlined,
   UploadOutlined,
+  WindowsOutlined,
 } from '@ant-design/icons';
 import { appActualizacionApi } from '../../api/appActualizacionApi';
 import type { AppEstadoDTO } from '../../types/appActualizacion';
@@ -26,6 +29,14 @@ import type { AppEstadoDTO } from '../../types/appActualizacion';
 const { Text } = Typography;
 
 const PATRON_VERSION = /^\d+(\.\d+){1,3}$/;
+
+/** Nombre visible por app. El NAME viaja sin espacios en la URL; aqui se muestra legible. */
+const ETIQUETAS: Record<string, string> = {
+  AGENTE: 'AGENTE',
+  CAJA: 'CAJA',
+  GENMOBILE: 'GenMobile',
+  GENMOBILEDESKTOP: 'GenMobile Desktop',
+};
 
 const mensajeError = (err: unknown, porDefecto: string): string => {
   const respuesta = (err as { response?: { data?: { errorMessage?: string } } })?.response;
@@ -57,14 +68,22 @@ const formatearFecha = (valor: string | null): string => {
   });
 };
 
+/** Ultimo segmento de la ruta (nombre del archivo), separando por / y \. */
+const nombreArchivo = (ruta: string): string => {
+  const partes = ruta.split(/[/\\]/).filter(Boolean);
+  return partes[partes.length - 1] || '';
+};
+
 /**
- * Tarjeta de publicacion de una app (AGENTE o CAJA).
+ * Tarjeta de publicacion de una app (AGENTE, CAJA o GenMobile).
  *
  * Publicar aqui deja el binario y la version en el servidor. El equipo lo
  * aplica desde su propio boton "Buscar actualizaciones".
  */
 const TarjetaApp: React.FC<TarjetaAppProps> = ({ estado, onPublicado }) => {
   const esCaja = estado.name.toUpperCase() === 'CAJA';
+  const esMobile = estado.name.toUpperCase() === 'GENMOBILE';
+  const esDesktop = estado.name.toUpperCase() === 'GENMOBILEDESKTOP';
   const [version, setVersion] = useState(estado.version || '');
   const [archivo, setArchivo] = useState<File | null>(null);
   const [latestYml, setLatestYml] = useState<File | null>(null);
@@ -169,26 +188,39 @@ const TarjetaApp: React.FC<TarjetaAppProps> = ({ estado, onPublicado }) => {
 
   return (
     <Card
-      className="paces-card-erp"
-      style={{ borderRadius: 8, overflow: 'hidden', height: '100%' }}
+      className="paces-card-erp paces-card-erp-padded"
+      style={{ borderRadius: 8, overflow: 'hidden', height: '100%', width: '100%', display: 'flex', flexDirection: 'column' }}
+      styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column' } }}
       title={
         <Space>
-          {esCaja ? <DesktopOutlined /> : <RobotOutlined />}
-          <span>{estado.name}</span>
+          {esDesktop ? (
+            <WindowsOutlined />
+          ) : esMobile ? (
+            <MobileOutlined />
+          ) : esCaja ? (
+            <DesktopOutlined />
+          ) : (
+            <RobotOutlined />
+          )}
+          <span>{ETIQUETAS[estado.name.toUpperCase()] ?? estado.name}</span>
           <Tag color={estado.version ? 'blue' : 'default'}>
             {estado.version || 'sin version'}
           </Tag>
         </Space>
       }
       extra={
-        <Button
-          size="small"
-          icon={<DownloadOutlined />}
-          disabled={!estado.existe}
-          onClick={() => window.open(appActualizacionApi.urlDescarga(estado.name), '_blank')}
-        >
-          Descargar
-        </Button>
+        <Tooltip title={!estado.existe ? 'Primero publica un binario para esta app' : undefined}>
+          <span>
+            <Button
+              size="small"
+              icon={<DownloadOutlined />}
+              disabled={!estado.existe}
+              onClick={() => window.open(appActualizacionApi.urlDescarga(estado.name), '_blank')}
+            >
+              Descargar
+            </Button>
+          </span>
+        </Tooltip>
       }
     >
       <Descriptions bordered size="small" column={1}>
@@ -199,11 +231,15 @@ const TarjetaApp: React.FC<TarjetaAppProps> = ({ estado, onPublicado }) => {
           {estado.existe ? (
             <Space wrap>
               <Tag color="green">Disponible</Tag>
+              <Text code>{nombreArchivo(estado.ruta)}</Text>
               <Text>{formatearBytes(estado.bytes)}</Text>
               <Text type="secondary">{formatearFecha(estado.fechaModificacion)}</Text>
             </Space>
           ) : (
-            <Tag color="red">No existe en el servidor</Tag>
+            <Space direction="vertical" size={4}>
+              <Tag color="red">No existe en el servidor</Tag>
+              <Text type="secondary">No hay binario en esta ruta. Publica uno para habilitar la descarga.</Text>
+            </Space>
           )}
         </Descriptions.Item>
         <Descriptions.Item label="Ruta">
@@ -223,9 +259,19 @@ const TarjetaApp: React.FC<TarjetaAppProps> = ({ estado, onPublicado }) => {
         />
       )}
 
+      {esMobile && (
+        <Alert
+          style={{ marginTop: 16 }}
+          type="info"
+          showIcon
+          message="El handheld se actualiza con el APK"
+          description="Sube el app-release.apk. El archivo conserva su nombre original y queda disponible en la RUTA publicada de APP."
+        />
+      )}
+
       <Divider style={{ margin: '16px 0' }} />
 
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1 }}>
         <div>
           <Text strong>Version</Text>
           <Input
@@ -241,7 +287,7 @@ const TarjetaApp: React.FC<TarjetaAppProps> = ({ estado, onPublicado }) => {
           <Text strong>Binario</Text>
           <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Upload
-              accept=".exe"
+              accept={esMobile ? '.apk' : '.exe'}
               showUploadList={false}
               beforeUpload={(file) => {
                 setArchivo(file as File);
@@ -304,7 +350,7 @@ const TarjetaApp: React.FC<TarjetaAppProps> = ({ estado, onPublicado }) => {
           </div>
         )}
 
-        <Space wrap>
+        <div style={{ marginTop: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button
             type="primary"
             icon={<CloudUploadOutlined />}
@@ -313,13 +359,13 @@ const TarjetaApp: React.FC<TarjetaAppProps> = ({ estado, onPublicado }) => {
           >
             Publicar actualizacion
           </Button>
-          {esCaja && (
+          {esCaja || esMobile || esDesktop ? (
             <Button onClick={confirmarSoloVersion} disabled={publicando}>
               Solo actualizar version
             </Button>
-          )}
-        </Space>
-      </Space>
+          ) : null}
+        </div>
+      </div>
     </Card>
   );
 };

@@ -5,11 +5,12 @@ export interface MovimientoDTO {
   codigo: string;
   articulo: string;
   familia?: string;
+  noCuenta?: string;
   cantidad: number;
   costo: number;
   almacen: string;
   tipoDocumento: string;
-  referencia?: string;
+  concepto?: string;
   entidad?: string;
   usuario?: string;
 }

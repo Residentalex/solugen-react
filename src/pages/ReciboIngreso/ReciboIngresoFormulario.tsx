@@ -125,6 +125,7 @@ const ReciboIngresoFormulario: React.FC = () => {
 
   const mode: 'crear' | 'editar' = id ? 'editar' : 'crear';
   const { screenCode, documentCode } = useScreenConfig('FRI');
+  const navigationConfirmedRef = useFormularioNavigation();
 
   // ===== States =====
   const [loading, setLoading] = useState(false);
@@ -335,6 +336,7 @@ const ReciboIngresoFormulario: React.FC = () => {
         const msg = err?.response?.data?.errorMessage || 'Error al cargar el documento';
         message.error(msg);
         setLoadingError(true);
+        navigationConfirmedRef.current = true;
         navigate('/FRI', { replace: true });
       })
       .finally(() => setLoading(false));
@@ -368,8 +370,10 @@ const ReciboIngresoFormulario: React.FC = () => {
       onOk: () => {
         setEditingField(null);
         if (mode === 'crear') {
+          navigationConfirmedRef.current = true;
           navigate('/FRI', { replace: true });
         } else if (id) {
+          navigationConfirmedRef.current = true;
           navigate(`/FRI/${id}`, { replace: true });
         }
       },
@@ -513,10 +517,12 @@ const ReciboIngresoFormulario: React.FC = () => {
       if (mode === 'crear') {
         const result = await reciboIngresoApi.crear(sucursalActiva, dto);
         message.success('Recibo de ingreso creado exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/FRI/${result.id}`, { replace: true });
       } else {
         await reciboIngresoApi.actualizar(sucursalActiva, dto);
         message.success('Recibo de ingreso actualizado exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/FRI/${id}`, { replace: true });
       }
     } catch (err: any) {

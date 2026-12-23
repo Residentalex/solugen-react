@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Card, Table, Tabs, Tag, Button, Space, Row, Col, Grid,
@@ -14,6 +14,7 @@ import dayjs from 'dayjs';
 import { useAuthStore } from '../../stores/authStore';
 import { useCompanyStore } from '../../stores/companyStore';
 import { useUIStore } from '../../stores/uiStore';
+import { useFormularioNavigation } from '../../hooks/useFormularioNavigation';
 import { actualizacionPrecioApi } from '../../api/actualizacionPrecioApi';
 import { almacenApi } from '../../api/almacenApi';
 import { familiaArticuloApi } from '../../api/familiaArticuloApi';
@@ -74,7 +75,7 @@ const ActualizacionPrecioFormulario: React.FC = () => {
   const [cargaSelectores, setCargaSelectores] = useState(false);
 
   const [form] = Form.useForm();
-  const navigationConfirmedRef = useRef(false);
+  const navigationConfirmedRef = useFormularioNavigation();
   const isLarge = screens.xxl === true;
 
   // Este modulo no maneja documento con moneda: los precios son de la moneda de la empresa.

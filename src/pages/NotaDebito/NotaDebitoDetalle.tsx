@@ -10,7 +10,9 @@ import {
   HistoryOutlined,
 } from '@ant-design/icons';
 import DetalleToolbar from '../../components/DetalleToolbar';
+import dayjs from 'dayjs';
 import { useAuthStore } from '../../stores/authStore';
+import { useCompanyStore } from '../../stores/companyStore';
 import { useUIStore } from '../../stores/uiStore';
 import { apiClient } from '../../api/client';
 import { notaDebitoApi } from '../../api/notaDebitoApi';
@@ -43,6 +45,7 @@ const NotaDebitoDetalle: React.FC<NotaDebitoDetalleProps> = ({ tipoEntidad }) =>
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const sucursalActiva = useAuthStore((s) => s.sucursalActiva);
+  const { data: { fechasCierre } } = useCompanyStore();
   const setActiveModule = useUIStore((s) => s.setActiveModule);
   const setPageTitleOverride = useUIStore((s) => s.setPageTitleOverride);
   const { message } = App.useApp();
@@ -161,10 +164,10 @@ const NotaDebitoDetalle: React.FC<NotaDebitoDetalleProps> = ({ tipoEntidad }) =>
     );
   };
 
-  const handleAnularConfirm = async (dataAnular: { fecha: string; motivo: string }) => {
+  const handleAnularConfirm = async (dataAnular: { fecha: string; motivo: string; recrearAsientos?: boolean }) => {
     if (!data || !id) return;
     try {
-      const payload = { ...(data as any), motivo: dataAnular.motivo, fechaAnulacion: dataAnular.fecha };
+      const payload = { ...(data as any), motivo: dataAnular.motivo, fechaDocumento: dataAnular.fecha, recrearAsientos: dataAnular.recrearAsientos ?? false };
       await notaDebitoApi.anular(sucursalActiva, payload);
       message.success('Documento anulado exitosamente');
       setModalAnularOpen(false);
@@ -646,6 +649,12 @@ const NotaDebitoDetalle: React.FC<NotaDebitoDetalleProps> = ({ tipoEntidad }) =>
         documento={`${data?.documento?.codigo || rutaBase}-${data?.noDocumento || ''}`}
         fechaDocumento={data?.fechaDocumento || ''}
         periodoCerrado={toPeriodoNum(data?.periodo) === 6}
+        periodoCerradoSinCierre={toPeriodoNum(data?.periodo) === 6 && !fechasCierre?.[sucursalActiva]}
+        fechaMinima={
+          toPeriodoNum(data?.periodo) === 6 && fechasCierre?.[sucursalActiva]
+            ? dayjs(fechasCierre[sucursalActiva]).add(1, 'day').format('YYYY-MM-DD')
+            : undefined
+        }
       />
     </div>
   );

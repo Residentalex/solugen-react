@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { Table, Card, Input, Typography, Alert, Button,  Switch, Space, Popover, Badge, DatePicker, Empty, Tooltip, Tag } from 'antd';
+import { Table, Card, Input, Typography, Alert, Button,  Switch, Space, Popover, Badge, DatePicker, Empty, Tooltip, Tag, message } from 'antd';
 import { Select } from '../../components/Select';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -17,9 +17,11 @@ import { useAuthStore } from '../../stores/authStore';
 import { useUIStore } from '../../stores/uiStore';
 import { movimientoApi } from '../../api/movimientoApi';
 import { almacenApi } from '../../api/almacenApi';
+import { cuentaContableApi } from '../../api/cuentaContableApi';
 import type { MovimientoFiltros } from '../../api/movimientoApi';
 import type { MovimientoDTO } from '../../types/movimiento';
 import type { AlmacenDTO } from '../../types/entradaAlmacen';
+import type { CuentaContableDTO } from '../../types/contabilidad';
 import ColumnVisibilityToggle from '../../components/ColumnVisibilityToggle';
 import type { ColumnConfig } from '../../components/ColumnVisibilityToggle';
 import { useColumnasVisibles } from '../../hooks/useColumnasVisibles';
@@ -58,12 +60,13 @@ const ALL_COLUMNS_CONFIG: ColumnConfig[] = [
   { key: 'codigo', label: 'Código', defaultVisible: true },
   { key: 'articulo', label: 'Artículo', defaultVisible: true },
   { key: 'familia', label: 'Familia', defaultVisible: true },
+  { key: 'noCuenta', label: 'No. Cuenta', defaultVisible: true },
   { key: 'almacen', label: 'Almacén', defaultVisible: true },
   { key: 'cantidad', label: 'Cantidad', defaultVisible: true },
   { key: 'costo', label: 'Costo', defaultVisible: true },
   { key: 'tipoDocumento', label: 'Tipo Doc.', defaultVisible: true },
   { key: 'entidad', label: 'Entidad', defaultVisible: true },
-  { key: 'referencia', label: 'Referencia/Concepto', defaultVisible: false },
+  { key: 'concepto', label: 'Concepto', defaultVisible: false },
   { key: 'usuario', label: 'Usuario', defaultVisible: false },
   { key: 'costoUnitario', label: 'Costo Unitario', defaultVisible: false },
 ];
@@ -120,6 +123,7 @@ type AgruparPor =
   | 'tipoDocumento'
   | 'producto'
   | 'familia'
+  | 'noCuenta'
   | 'almacen'
   | 'entidad'
   | 'usuario';
@@ -130,6 +134,7 @@ const AGRUPAR_OPTIONS: { value: Exclude<AgruparPor, 'ninguno'>; label: string }[
   { value: 'tipoDocumento', label: 'Tipo Documento' },
   { value: 'producto', label: 'Producto' },
   { value: 'familia', label: 'Familia' },
+  { value: 'noCuenta', label: 'No. Cuenta' },
   { value: 'almacen', label: 'Almacén' },
   { value: 'entidad', label: 'Entidad' },
   { value: 'usuario', label: 'Usuario' },
@@ -142,6 +147,7 @@ function llaveGrupo(criterio: AgruparPor, d: MovimientoDTO): string {
     case 'tipoDocumento': return d.tipoDocumento;
     case 'producto': return `${d.codigo ?? ''}\u0000${d.familia ?? ''}`;
     case 'familia': return d.familia ?? '';
+    case 'noCuenta': return d.noCuenta?.trim() ?? '';
     case 'almacen': return d.almacen;
     case 'entidad': return d.entidad ?? '';
     case 'usuario': return d.usuario?.trim() ?? '';
@@ -149,13 +155,19 @@ function llaveGrupo(criterio: AgruparPor, d: MovimientoDTO): string {
   }
 }
 
-function etiquetaGrupo(criterio: AgruparPor, d: MovimientoDTO): string {
+function etiquetaGrupo(criterio: AgruparPor, d: MovimientoDTO, mapaCuentas?: Map<string, string>): string {
   switch (criterio) {
     case 'fecha': return formatDate(d.fecha);
     case 'documento': return d.documento || '-';
     case 'tipoDocumento': return TIPO_DOC_STYLE[d.tipoDocumento]?.label ?? d.tipoDocumento;
     case 'producto': return `${d.codigo}${d.articulo ? ' - ' + toTitleCase(d.articulo) : ''}`;
     case 'familia': return toTitleCase(d.familia) || '(Sin familia)';
+    case 'noCuenta': {
+      const cuenta = d.noCuenta?.trim() ?? '';
+      if (!cuenta) return '(Sin cuenta)';
+      const nombre = mapaCuentas?.get(cuenta);
+      return nombre ? `${cuenta} - ${nombre}` : cuenta;
+    }
     case 'almacen': return toTitleCase(d.almacen) || '(Sin almacén)';
     case 'entidad': return toTitleCase(d.entidad) || '(Sin entidad)';
     case 'usuario': return toTitleCase(d.usuario?.trim()) || '(Sin usuario)';
@@ -178,7 +190,7 @@ type FiltrosMov = {
   codigo: string;
   almacen: string;
   tipoDoc: string[];
-  noCuenta: string;
+  noCuenta: string[];
   existencia: boolean;
 };
 
@@ -213,11 +225,12 @@ const MovimientosProductos: React.FC = () => {
     codigo: '',
     almacen: '',
     tipoDoc: [],
-    noCuenta: '',
+    noCuenta: [],
     existencia: true,
   });
 
   const [listaAlmacenes, setListaAlmacenes] = useState<AlmacenDTO[]>([]);
+  const [cuentasFamilia, setCuentasFamilia] = useState<CuentaContableDTO[]>([]);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [draft, setDraft] = useState<FiltrosMov>(filtros);
   const [generated, setGenerated] = useState(false);
@@ -241,7 +254,7 @@ const MovimientosProductos: React.FC = () => {
       if (f.codigo) params.codigo = f.codigo;
       if (f.almacen) params.almacen = f.almacen;
       if (f.tipoDoc.length > 0) params.tipoDoc = f.tipoDoc.join(',');
-      if (f.noCuenta) params.noCuenta = f.noCuenta;
+      if (f.noCuenta.length > 0) params.noCuenta = f.noCuenta.join(',');
 
       const resultados = await movimientoApi.obtenerDetallado(sucursalActiva, params);
       if (requestId !== requestIdRef.current) return;
@@ -263,6 +276,22 @@ const MovimientosProductos: React.FC = () => {
 
   useEffect(() => {
     almacenApi.obtenerListado(sucursalActiva).then(setListaAlmacenes).catch((err) => console.warn('Error al cargar lista de almacenes', err));
+  }, [sucursalActiva]);
+
+  useEffect(() => {
+    let cancelado = false;
+    cuentaContableApi.obtenerCuentasFamilia(sucursalActiva)
+      .then((cuentas) => {
+        if (!cancelado) setCuentasFamilia(cuentas);
+      })
+      .catch((err) => {
+        if (!cancelado) {
+          message.error(err?.response?.data?.errorMessage ?? 'Error al cargar las cuentas de familia');
+        }
+      });
+    return () => {
+      cancelado = true;
+    };
   }, [sucursalActiva]);
 
   const handleGenerar = () => {
@@ -341,8 +370,8 @@ const MovimientosProductos: React.FC = () => {
     }
 
     const columnHeaders = [
-      'Fecha', 'Documento', 'Código', 'Artículo', 'Familia', 'Almacén',
-      'Cantidad', 'Costo', 'Tipo Doc.', 'Entidad', 'Referencia/Concepto', 'Usuario', 'Costo Unitario',
+      'Fecha', 'Documento', 'Código', 'Artículo', 'Familia', 'No. Cuenta', 'Almacén',
+      'Cantidad', 'Costo', 'Tipo Doc.', 'Entidad', 'Concepto', 'Usuario', 'Costo Unitario',
     ];
     const dataRows = detalleFiltrado.map((r) => [
       formatDate(r.fecha),
@@ -350,12 +379,13 @@ const MovimientosProductos: React.FC = () => {
       r.codigo,
       toTitleCase(r.articulo) || '-',
       toTitleCase(r.familia) || '-',
+      r.noCuenta?.trim() || '-',
       toTitleCase(r.almacen),
       r.cantidad ?? 0,
       r.costo ?? 0,
       r.tipoDocumento || '-',
       toTitleCase(r.entidad) || '-',
-      r.referencia || '-',
+      r.concepto || '-',
       toTitleCase(r.usuario?.trim()) || '-',
       r.cantidad ? r.costo / r.cantidad : 0,
     ]);
@@ -370,6 +400,7 @@ const MovimientosProductos: React.FC = () => {
         { wch: 14 },
         { wch: 30 },
         { wch: 20 },
+        { wch: 16 },
         { wch: 18 },
         { wch: 12 },
         { wch: 14 },
@@ -393,6 +424,7 @@ const MovimientosProductos: React.FC = () => {
       case 'tipoDocumento': return 'tipoDocumento';
       case 'producto': return 'articulo';
       case 'familia': return 'familia';
+      case 'noCuenta': return 'noCuenta';
       case 'almacen': return 'almacen';
       case 'entidad': return 'entidad';
       case 'usuario': return 'usuario';
@@ -419,9 +451,19 @@ const MovimientosProductos: React.FC = () => {
       d.almacen?.toLowerCase().includes(t) ||
       d.entidad?.toLowerCase().includes(t) ||
       d.usuario?.toLowerCase().includes(t) ||
-      d.tipoDocumento?.toLowerCase().includes(t)
+      d.tipoDocumento?.toLowerCase().includes(t) ||
+      d.noCuenta?.toLowerCase().includes(t) ||
+      d.concepto?.toLowerCase().includes(t)
     );
   }, [data, searchText]);
+
+  const mapaCuentas = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of cuentasFamilia) {
+      if (c.noCuenta) m.set(c.noCuenta, c.nombre);
+    }
+    return m;
+  }, [cuentasFamilia]);
 
   const filas = useMemo<FilaMovimiento[]>(() => {
     const detalle: FilaMovimiento[] = detalleFiltrado.map((d, i) => ({
@@ -440,7 +482,7 @@ const MovimientosProductos: React.FC = () => {
           ...f,
           key: `grupo-${llave}`,
           esGrupo: true,
-          grupoEtiqueta: etiquetaGrupo(agruparPor, f),
+          grupoEtiqueta: etiquetaGrupo(agruparPor, f, mapaCuentas),
           grupoLlave: llave,
           grupoCantidad: 0,
           cantidad: 0,
@@ -465,7 +507,7 @@ const MovimientosProductos: React.FC = () => {
       .sort((a, b) =>
         (a.grupoLlave ?? '').localeCompare(b.grupoLlave ?? '', undefined, { sensitivity: 'base' })
       );
-  }, [detalleFiltrado, agruparPor]);
+  }, [detalleFiltrado, agruparPor, mapaCuentas]);
 
   const filasPaginadas = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -505,7 +547,7 @@ const MovimientosProductos: React.FC = () => {
     if (filtros.codigo) count++;
     if (filtros.almacen) count++;
     if (filtros.tipoDoc.length > 0) count++;
-    if (filtros.noCuenta) count++;
+    if (filtros.noCuenta.length > 0) count++;
     if (!filtros.existencia) count++;
     return count;
   }, [filtros, rangoDefault]);
@@ -518,10 +560,13 @@ const MovimientosProductos: React.FC = () => {
     if (filtros.codigo) tags.push({ key: 'codigo', label: `Código: ${filtros.codigo}` });
     if (filtros.almacen) tags.push({ key: 'almacen', label: `Almacén: ${filtros.almacen}` });
     if (filtros.tipoDoc.length > 0) tags.push({ key: 'tipoDoc', label: `Tipos: ${filtros.tipoDoc.join(', ')}` });
-    if (filtros.noCuenta) tags.push({ key: 'noCuenta', label: `No. Cuenta: ${filtros.noCuenta}` });
+    filtros.noCuenta.forEach((c) => {
+      const nombre = mapaCuentas.get(c);
+      tags.push({ key: `noCuenta:${c}`, label: `No. Cuenta: ${c}${nombre ? ` - ${nombre}` : ''}` });
+    });
     if (!filtros.existencia) tags.push({ key: 'existencia', label: 'Sin existencia' });
     return tags;
-  }, [filtros, rangoDefault]);
+  }, [filtros, rangoDefault, mapaCuentas]);
 
   function strToDayjs(val: string): dayjs.Dayjs | null {
     if (!val) return null;
@@ -552,7 +597,7 @@ const MovimientosProductos: React.FC = () => {
       codigo: '',
       almacen: '',
       tipoDoc: [],
-      noCuenta: '',
+      noCuenta: [],
       existencia: true,
     });
   };
@@ -655,12 +700,18 @@ const MovimientosProductos: React.FC = () => {
 
       <div style={{ marginBottom: 16 }}>
         <div style={{ marginBottom: 4, color: '#666', fontSize: 13 }}>No. Cuenta</div>
-        <Input
-          placeholder="Buscar por No. Cuenta"
+        <Select
+          mode="multiple"
+          placeholder="Seleccionar cuenta(s)"
           allowClear
+          showSearch
           style={{ width: '100%' }}
           value={draft.noCuenta}
-          onChange={(e) => setDraft({ ...draft, noCuenta: e.target.value })}
+          onChange={(val) => setDraft({ ...draft, noCuenta: val })}
+          options={cuentasFamilia.map((c) => ({ value: c.noCuenta, label: `${c.noCuenta} - ${c.nombre}` }))}
+          filterOption={(input, option) =>
+            (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+          }
         />
       </div>
 
@@ -750,6 +801,14 @@ const MovimientosProductos: React.FC = () => {
       render: celdaConGrupo('familia', (val: string) => <Text>{toTitleCase(val) || '-'}</Text>),
     },
     {
+      title: 'No. Cuenta',
+      dataIndex: 'noCuenta',
+      key: 'noCuenta',
+      width: 140,
+      onCell: celdaWrap,
+      render: celdaConGrupo('noCuenta', (val: string) => <Text>{val?.trim() || '-'}</Text>),
+    },
+    {
       title: 'Almacén',
       dataIndex: 'almacen',
       key: 'almacen',
@@ -814,12 +873,12 @@ const MovimientosProductos: React.FC = () => {
       render: celdaConGrupo('entidad', (val: string) => <Text>{toTitleCase(val) || '-'}</Text>),
     },
     {
-      title: 'Referencia/Concepto',
-      dataIndex: 'referencia',
-      key: 'referencia',
+      title: 'Concepto',
+      dataIndex: 'concepto',
+      key: 'concepto',
       width: 220,
       onCell: celdaWrap,
-      render: celdaConGrupo('referencia', (val: string) => <Text>{val || '-'}</Text>),
+      render: celdaConGrupo('concepto', (val: string) => <Text>{val || '-'}</Text>),
     },
     {
       title: 'Usuario',
@@ -895,8 +954,9 @@ const MovimientosProductos: React.FC = () => {
       next.almacen = '';
     } else if (key === 'tipoDoc') {
       next.tipoDoc = [];
-    } else if (key === 'noCuenta') {
-      next.noCuenta = '';
+    } else if (key.startsWith('noCuenta:')) {
+      const cuenta = key.slice('noCuenta:'.length);
+      next.noCuenta = next.noCuenta.filter((c) => c !== cuenta);
     } else if (key === 'existencia') {
       next.existencia = true;
     }
@@ -1040,7 +1100,7 @@ const MovimientosProductos: React.FC = () => {
           dataSource={filasPaginadas}
           rowKey="key"
           loading={loading}
-          scroll={{ x: 1310 }}
+          scroll={{ x: 1450 }}
           size="middle"
           onChange={handleTableChange}
           expandable={{

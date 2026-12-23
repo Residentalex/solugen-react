@@ -773,7 +773,8 @@ const AntiguedadSaldosDVC: React.FC = () => {
                   placeholder="Buscar suplidor..."
                   value={nomEntidad}
                   readOnly
-                  style={{ width: '100%' }}
+                  style={{ width: '100%', cursor: 'pointer' }}
+                  onClick={() => setModalEntidadAbierto(true)}
                 />
                 <Button icon={<SearchOutlined />} onClick={() => setModalEntidadAbierto(true)} />
                 {nomEntidad ? (

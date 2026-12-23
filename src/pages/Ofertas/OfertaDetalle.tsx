@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
-import { Card, Descriptions, Empty, Grid, Table, Tag, Typography, message } from 'antd';
+import { useLocation, useParams, useNavigate } from 'react-router-dom';
+import { Card, Descriptions, Empty, Grid, Table, Tag, Typography, message, Modal } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useAuthStore } from '../../stores/authStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -28,13 +28,16 @@ function getVigencia(item: OfertaDTO): { text: string; color: string } {
 const OfertaDetalle: React.FC = () => {
   const { codigo } = useParams<{ codigo: string }>();
   const location = useLocation();
+  const navigate = useNavigate();
   const screens = Grid.useBreakpoint();
+  const prefijoRuta = location.pathname.startsWith('/saas') ? '/saas' : '';
   const sucursalActiva = useAuthStore((s: any) => s.sucursalActiva);
   const setActiveModule = useUIStore((s: any) => s.setActiveModule);
 
   const [oferta, setOferta] = useState<OfertaDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingError, setLoadingError] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
 
   const rutaVolver = location.pathname.startsWith('/saas') ? '/saas/FOfertas' : '/FOfertas';
 
@@ -74,6 +77,29 @@ const OfertaDetalle: React.FC = () => {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  const handleEliminar = () => {
+    if (!codigo || sucursalActiva === undefined) return;
+    Modal.confirm({
+      title: 'Eliminar oferta',
+      content: '¿Desea eliminar esta oferta? Esta acción no se puede deshacer.',
+      okText: 'Sí, eliminar',
+      cancelText: 'Cancelar',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setEliminando(true);
+        try {
+          await ofertaApi.eliminar(sucursalActiva, codigo);
+          message.success('Oferta eliminada correctamente');
+          navigate(prefijoRuta + '/FOfertas');
+        } catch (err: any) {
+          message.error(err?.response?.data?.errorMessage || 'Error al eliminar la oferta');
+        } finally {
+          setEliminando(false);
+        }
+      },
+    });
+  };
 
   const detalles = oferta?.detalles || [];
   const vigencia = oferta ? getVigencia(oferta) : null;
@@ -144,6 +170,9 @@ const OfertaDetalle: React.FC = () => {
       mensajeError="Error al cargar la oferta"
       onRecargar={cargar}
       dataDisponible={!!oferta}
+      onEditar={() => navigate(`${prefijoRuta}/FOfertas/${encodeURIComponent(codigo || '')}/editar`)}
+      onEliminar={handleEliminar}
+      eliminando={eliminando}
     >
       {oferta && (
         <>

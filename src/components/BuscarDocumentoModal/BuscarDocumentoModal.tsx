@@ -57,6 +57,13 @@ export const normalizarOrigen = (val: any): number => {
   return OrigenCuenta.Desconocido;
 };
 
+/** Traduce el enum numerico OrigenCuenta a texto ('Debito' | 'Credito' | 'Desconocido'). */
+const origenCuentaTexto = (origen: number): string => {
+  if (origen === OrigenCuenta.Debito) return 'Debito';
+  if (origen === OrigenCuenta.Credito) return 'Credito';
+  return 'Desconocido';
+};
+
 const BuscarDocumentoModal: React.FC<BuscarDocumentoModalProps> = ({
   open, onClose, onSelect, tipoEntidad, codEntidad, origen,
   esDocumentoInventario, montoTotal,
@@ -724,6 +731,8 @@ const BuscarDocumentoModal: React.FC<BuscarDocumentoModalProps> = ({
         codigoMoneda: doc?.codigoMoneda ?? doc?.moneda?.codigo,
         moneda: doc?.moneda,
         tasa: doc?.tasa,
+        retencion: doc?.retencion ?? 0,
+        origenCuenta: origenCuentaTexto(normalizarOrigen(doc?.deb_cred ?? doc?.documento?.origenCuenta)),
       };
     });
     onSelect(selected);

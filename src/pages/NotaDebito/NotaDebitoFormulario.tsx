@@ -150,6 +150,7 @@ const NotaDebitoFormulario: React.FC<NotaDebitoFormularioProps> = ({ tipoEntidad
   const setActiveModule = useUIStore((s) => s.setActiveModule);
   const setPageTitleOverride = useUIStore((s) => s.setPageTitleOverride);
   const screens = Grid.useBreakpoint();
+  const navigationConfirmedRef = useFormularioNavigation();
 
   const mode: 'crear' | 'editar' = id ? 'editar' : 'crear';
   const codigoPantalla = tipoEntidad === 'SUP' ? 'FNDSUP' : 'FNDCLI';
@@ -577,8 +578,10 @@ const NotaDebitoFormulario: React.FC<NotaDebitoFormularioProps> = ({ tipoEntidad
       okButtonProps: { danger: true },
       onOk: () => {
         if (mode === 'crear') {
+          navigationConfirmedRef.current = true;
           navigate(`/${codigoPantalla}`, { replace: true });
         } else {
+          navigationConfirmedRef.current = true;
           navigate(`/${codigoPantalla}/${id}`, { replace: true });
         }
       },
@@ -892,10 +895,16 @@ const NotaDebitoFormulario: React.FC<NotaDebitoFormularioProps> = ({ tipoEntidad
     // Validar margen de impuestos
     if (impuestosRetenciones.length > 0) {
       for (const imp of impuestosRetenciones) {
-        const porcentaje = imp.porcentaje || 0;
-        const montoPromedio = totalMonto * ((porcentaje + 1) / 100);
-        if (imp.monto > montoPromedio) {
-          return `El monto del impuesto ${imp.nombre || ''} superó el margen permitido.`;
+        const porcentaje = Number(imp.porcentaje) || 0;
+        const nombre = imp.nombre || '';
+        const monto = Number(imp.monto) || 0;
+        if (porcentaje > 0 && totalMonto > 0) {
+          const maxConImpuesto = totalMonto * (porcentaje / (100 + porcentaje)); // total incluye impuesto
+          const maxSinImpuesto = totalMonto * (porcentaje / 100);                // total es la base
+          const montoMaximo = Math.max(maxConImpuesto, maxSinImpuesto) * 1.01 + 0.01;
+          if (monto > montoMaximo) {
+            return `El monto del impuesto ${nombre} superó el margen permitido.`;
+          }
         }
       }
     }
@@ -1044,10 +1053,12 @@ const NotaDebitoFormulario: React.FC<NotaDebitoFormularioProps> = ({ tipoEntidad
       if (mode === 'crear') {
         const result = await notaDebitoApi.crear(sucursalActiva, dto);
         message.success('Nota de Débito creada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/${codigoPantalla}/${result.id}`, { replace: true });
       } else {
         await notaDebitoApi.actualizar(sucursalActiva, dto);
         message.success('Nota de Débito actualizada exitosamente');
+        navigationConfirmedRef.current = true;
         navigate(`/${codigoPantalla}/${id}`, { replace: true });
       }
     } catch (err: any) {

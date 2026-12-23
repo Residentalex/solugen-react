@@ -157,7 +157,10 @@ export const ModalProgreso: React.FC<ModalProgresoProps> = ({
           />
         </div>
         {completado && !completado.exito && (
-          <Text type="danger" style={{ marginTop: 16, display: 'block' }}>
+          <Text
+            type="danger"
+            style={{ marginTop: 16, display: 'block', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+          >
             {completado.error}
           </Text>
         )}

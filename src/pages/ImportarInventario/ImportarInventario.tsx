@@ -1057,6 +1057,8 @@ const ImportarInventario: React.FC = () => {
                     placeholder="Buscar concepto..."
                     value={conceptoSearchText}
                     readOnly
+                    style={{ cursor: 'pointer' }}
+                    onClick={handleConceptoSearchClick}
                   />
                 </Form.Item>
               </div>

@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import type { ProductoListaDTO, ProductoDTO, ProductoVistaDTO, FiltroProducto, ResultadoImportacionDTO, ProductoImportadoDTO, ProductoSucursalDTO } from '../types/productos';
+import type { PreciosCompetencia, CatalogoPreciosRDResultado } from '../types/analisisProducto';
 import { type ApiResponse, Sucursal } from '../types/auth';
 
 const BASE = '/Producto';
@@ -143,7 +144,7 @@ export const productoApi = {
   ): Promise<ProductoDTO[]> => {
     const { data } = await apiClient.get<ApiResponse<ProductoDTO[]>>(
       `${BASE}/${sucursal}/suplidor/${codigoSuplidor}`,
-      { signal }
+      { signal, timeout: 30000 }
     );
     return data.data;
   },
@@ -175,6 +176,41 @@ export const productoApi = {
       { params }
     );
     return data.data;
+  },
+
+  /** Precios de la competencia (PreciosRD) para un producto. La clave vive en el backend. */
+  obtenerPreciosCompetencia: async (
+    sucursal: number,
+    codigo: string,
+    timeoutMs: number = 12000,
+    signal?: AbortSignal
+  ): Promise<PreciosCompetencia> => {
+    const { data } = await apiClient.get<ApiResponse<PreciosCompetencia>>(
+      `${BASE}/${sucursal}/precios-competencia/${encodeURIComponent(codigo)}`,
+      { timeout: timeoutMs, signal }
+    );
+    return data.data;
+  },
+
+  /**
+   * Envia el catalogo de productos a PreciosRD. Con test=true (default) solo se
+   * valida el archivo; con test=false se publica. La clave vive en el backend.
+   */
+  enviarCatalogoPreciosRD: async (
+    sucursal: number,
+    test: boolean = true
+  ): Promise<CatalogoPreciosRDResultado> => {
+    const { data } = await apiClient.post<ApiResponse<CatalogoPreciosRDResultado>>(
+      `${BASE}/${sucursal}/precios-competencia/catalogo`,
+      null,
+      { params: { test }, timeout: 120000 }
+    );
+    return data.data;
+  },
+
+  /** Programa el envio automatico del catalogo (mismo cron que Pedidos Ya). */
+  programarCatalogoPreciosRD: async (sucursal: number): Promise<void> => {
+    await apiClient.post(`${BASE}/${sucursal}/precios-competencia/auto`);
   },
 
   crear: async (sucursal: number, producto: ProductoDTO): Promise<ProductoDTO> => {

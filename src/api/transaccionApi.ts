@@ -282,8 +282,12 @@ export const transaccionApi = {
   },
 
   /** Actualizar una transaccion existente */
-  actualizar: async (sucursal: number, dto: any): Promise<TransaccionDTO> => {
-    const { data } = await apiClient.put<ApiResponse<TransaccionDTO>>(`${BASE}/${sucursal}`, dto);
+  actualizar: async (sucursal: number, dto: any, edicionAdministrativa = false): Promise<TransaccionDTO> => {
+    const { data } = await apiClient.put<ApiResponse<TransaccionDTO>>(
+      `${BASE}/${sucursal}`,
+      dto,
+      edicionAdministrativa ? { params: { edicionAdministrativa: true } } : undefined
+    );
     return data.data;
   },
 
@@ -345,6 +349,21 @@ export const transaccionApi = {
     const { data } = await apiClient.get<ApiResponse<TransaccionDTO[]>>(
       `${BASE}/${sucursal}/pendiente/${codEntidad}`,
       { params: { tipoEntidad } }
+    );
+    return data.data || [];
+  },
+
+  /** Obtener facturas pendientes de pago (CxC) */
+  obtenerFacturasPendientesPago: async (
+    sucursal: number,
+    fecha: string,
+    codigoEntidad: string = ''
+  ): Promise<TransaccionDTO[]> => {
+    const params = new URLSearchParams();
+    params.set('fecha', fecha);
+    if (codigoEntidad) params.set('codigoEntidad', codigoEntidad);
+    const { data } = await apiClient.get<ApiResponse<TransaccionDTO[]>>(
+      `${BASE}/${sucursal}/PendientesCXC?${params.toString()}`
     );
     return data.data || [];
   },

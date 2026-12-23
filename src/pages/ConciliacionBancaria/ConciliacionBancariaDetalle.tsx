@@ -60,6 +60,10 @@ const ConciliacionBancariaDetalle: React.FC = () => {
   const [movimientosCargados, setMovimientosCargados] = useState(false);
   const [transaccionesCargadas, setTransaccionesCargadas] = useState(false);
   const [transitoCargado, setTransitoCargado] = useState(false);
+  // Documentos vinculados a la conciliación que están en estado Borrador.
+  const [borradores, setBorradores] = useState<TransaccionConciliadaDTO[]>([]);
+  const [loadingBorradores, setLoadingBorradores] = useState(false);
+  const [borradoresCargado, setBorradoresCargado] = useState(false);
 
   // ===== Carga de datos =====
   const cargarData = useCallback(() => {
@@ -106,6 +110,20 @@ const ConciliacionBancariaDetalle: React.FC = () => {
       setLoadingTransito(false);
     }
   }, [id, sucursalActiva, data]);
+
+  const cargarBorradores = useCallback(async () => {
+    if (!id) return;
+    setLoadingBorradores(true);
+    try {
+      const res = await conciliacionBancariaApi.obtenerBorradores(sucursalActiva, parseInt(id));
+      setBorradores(res);
+      setBorradoresCargado(true);
+    } catch (err: any) {
+      message.error(extraerMensajeError(err, 'Error al cargar documentos en borrador'));
+    } finally {
+      setLoadingBorradores(false);
+    }
+  }, [id, sucursalActiva]);
 
   const cargarMovimientosDetalle = useCallback(() => {
     if (!id) return;
@@ -195,6 +213,11 @@ const ConciliacionBancariaDetalle: React.FC = () => {
   useEffect(() => {
     if (data) cargarEnTransito();
   }, [data, cargarEnTransito]);
+
+  // Cargar documentos en borrador al montar para que el label del tab muestre el conteo real.
+  useEffect(() => {
+    if (data && !borradoresCargado) cargarBorradores();
+  }, [data, borradoresCargado, cargarBorradores]);
 
   // La pestaña activa por defecto es 'movimientos'; onChange no se dispara al montar,
   // así que cargar los movimientos aquí (igual que el efecto de tránsito).
@@ -692,6 +715,89 @@ const ConciliacionBancariaDetalle: React.FC = () => {
     },
   ];
 
+  // ===== Columnas de documentos en borrador =====
+  const borradoresColumns = [
+    {
+      title: 'Fecha',
+      dataIndex: 'fecha',
+      key: 'fecha',
+      width: 110,
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) => (a.fecha || '').localeCompare(b.fecha || ''),
+      render: (f: string) => formatDate(f),
+    },
+    {
+      title: 'Documento',
+      key: 'documento',
+      width: 160,
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) =>
+        `${a.tipoDoc}-${a.numDoc}`.localeCompare(`${b.tipoDoc}-${b.numDoc}`),
+      render: (_: unknown, record: TransaccionConciliadaDTO) => (
+        <a
+          className="paces-doc-link"
+          onClick={() => window.open(record.tipoDoc === 'SPA' ? `/FSPA/${record.transacId}` : `/FTransBanco/${record.transacId}`, '_blank')}
+        >
+          {record.tipoDoc}-{record.numDoc}
+        </a>
+      ),
+    },
+    {
+      title: 'Tipo de Documento',
+      dataIndex: 'nombreTipoDoc',
+      key: 'nombreTipoDoc',
+      render: (val: string) => <Text>{val || '-'}</Text>,
+    },
+    {
+      title: 'Entidad',
+      dataIndex: 'entidad',
+      key: 'entidad',
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) => (a.entidad || '').localeCompare(b.entidad || ''),
+      render: (val: string) => <Text>{toTitleCase(val || '-')}</Text>,
+    },
+    {
+      title: 'Total',
+      dataIndex: 'monto',
+      key: 'monto',
+      width: 130,
+      align: 'right' as const,
+      sorter: (a: TransaccionConciliadaDTO, b: TransaccionConciliadaDTO) => Number(a.monto || 0) - Number(b.monto || 0),
+      render: (val: number) => <Text strong>{formatNumber(val)}</Text>,
+    },
+    {
+      title: 'Déb/Créd',
+      dataIndex: 'debCred',
+      key: 'debCred',
+      width: 100,
+      render: (val: string) => (
+        <Tag color={val === 'D' ? '#f50' : '#87d068'}>
+          {val === 'D' ? 'Débito' : 'Crédito'}
+        </Tag>
+      ),
+    },
+  ];
+
+  // Tab compartido entre el layout grande y el compacto.
+  const tabBorradores = {
+    key: 'borradores',
+    label: (
+      <>
+        Documentos en Borrador ({borradores.length})
+        {loadingBorradores && <Spin size="small" style={{ marginLeft: 8 }} />}
+      </>
+    ),
+    children: (
+      <Table
+        dataSource={borradores}
+        columns={borradoresColumns}
+        rowKey="transacId"
+        size="small"
+        loading={loadingBorradores}
+        pagination={{ pageSize: 50, showSizeChanger: true }}
+        scroll={{ x: 700 }}
+        locale={{ emptyText: 'No hay documentos vinculados en estado Borrador' }}
+      />
+    ),
+  };
+
   return (
     <div>
       {/* Alert de error */}
@@ -1145,6 +1251,7 @@ const total = items.reduce((sum, m) => sum + (m.debCred === 'C' ? m.monto : -m.m
                 </>
               ),
             },
+            tabBorradores,
             {
               key: 'transito',
               label: (
@@ -1635,6 +1742,7 @@ const total = items.reduce((sum, m) => sum + (m.debCred === 'C' ? m.monto : -m.m
                 </>
               ),
             },
+            tabBorradores,
             {
               key: 'transito',
               label: (

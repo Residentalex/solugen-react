@@ -17,6 +17,8 @@ export interface MayorAuxiliarItem {
   documentoNoDocumento: string;
   documentoNombre: string;
   entidadNombre: string;
+  nota: string;
+  concepto: string;
   cuentaContableNoCuenta: string;
   cuentaContableNombre: string;
   tipoAsiento: string;

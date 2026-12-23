@@ -114,6 +114,9 @@ export interface VisanetCierreDetalleDTO {
   montoTexto: string;
   primerodelGrupo: number;
   ultimodelGrupo: number;
+  /** Total del lote, solo se usa en el ultimo item del grupo. */
+  totalLote?: number;
+  totalLoteTexto?: string;
 }
 
 /** Datos del cierre ya preparados para la plantilla VSNT_CIERRE. */

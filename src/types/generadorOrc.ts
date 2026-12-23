@@ -42,6 +42,7 @@ export interface GeneradorOrdenCompraDTO {
 
 export interface DetalleGeneradorDTO {
   codigo: string;
+  refFabricante?: string;
   referencia: string;
   producto: string;
   medida?: UnidadMedidaDTO | null;

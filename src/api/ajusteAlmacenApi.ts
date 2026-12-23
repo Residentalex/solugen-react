@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 import type { ApiResponse } from '../types/auth';
-import type { MovimientoVistaDTO } from '../types/entradaAlmacen';
-import type { AjusteAlmacenDTO } from '../types/ajusteAlmacen';
+import type { AsientoContableDTO, MovimientoVistaDTO } from '../types/entradaAlmacen';
+import type { AjusteAlmacenDTO, AsignacionCuentaAjusteDTO, CuentaFaltanteAjusteDTO } from '../types/ajusteAlmacen';
 
 const BASE = '/Ajuste';
 
@@ -131,5 +131,43 @@ export const ajusteAlmacenApi = {
       { params }
     );
     return data.data;
+  },
+
+  /**
+   * Lineas del ajuste sin cuenta de inventario. El frontend las muestra para
+   * que el usuario elija la cuenta antes de postear.
+   */
+  obtenerCuentasFaltantes: async (
+    sucursal: number,
+    tipo: TipoAjuste,
+    id: number
+  ): Promise<CuentaFaltanteAjusteDTO[]> => {
+    const { data } = await apiClient.get<ApiResponse<CuentaFaltanteAjusteDTO[]>>(
+      `${BASE}/${sucursal}/ajustes/${tipo}/${id}/cuentas-faltantes`
+    );
+    return data.data ?? [];
+  },
+
+  /**
+   * Genera (postea) los asientos contables del ajuste y devuelve los asientos
+   * generados. `cuenta` (USUARIOS.CUENTA) es opcional: el backend la toma del
+   * token. `cuentas` son las cuentas elegidas para las lineas que no tenian
+   * cuenta de inventario (ver `obtenerCuentasFaltantes`).
+   */
+  postear: async (
+    sucursal: number,
+    tipo: TipoAjuste,
+    id: number,
+    cuenta?: string,
+    cuentas?: AsignacionCuentaAjusteDTO[]
+  ): Promise<AsientoContableDTO[]> => {
+    const params: Record<string, string> = {};
+    if (cuenta) params.cuenta = cuenta;
+    const { data } = await apiClient.post<ApiResponse<AsientoContableDTO[]>>(
+      `${BASE}/${sucursal}/ajustes/${tipo}/${id}/postear`,
+      { cuentas: cuentas ?? [] },
+      { params }
+    );
+    return data.data ?? [];
   },
 };

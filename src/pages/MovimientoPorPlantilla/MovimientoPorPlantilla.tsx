@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+﻿import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import {
   Card, Table, Input, Button, DatePicker, Row, Col, Modal, Space,
-  message, Alert, Empty, Tag, Avatar, Divider, Skeleton, Typography, Grid,
+  message, Alert, Empty, Tag, Avatar, Divider, Typography, Grid,
 } from 'antd';
 import {
   ThunderboltOutlined, SearchOutlined, ReloadOutlined,
@@ -13,6 +13,9 @@ import { useUIStore } from '../../stores/uiStore';
 import { movimientoApi } from '../../api/movimientoApi';
 import { conteoApi } from '../../api/conteoApi';
 import { entradaAlmacenApi } from '../../api/entradaAlmacenApi';
+import { useAnalisisProducto } from '../../hooks/useAnalisisProducto';
+import AnalisisSucursalesGrid from '../../components/AnalisisProducto/AnalisisSucursalesGrid';
+import PreciosCompetenciaCard from '../../components/AnalisisProducto/PreciosCompetenciaCard';
 import ModalMovimientosPosteriores from '../../components/ModalMovimientosPosteriores/ModalMovimientosPosteriores';
 import type { PlantillaConteoFisicoDTO } from '../../api/conteoApi';
 import type { DetallePlantillaConteoFisicoDTO } from '../../types/plantilla';
@@ -257,8 +260,6 @@ const MovimientoPorPlantilla: React.FC = () => {
   // visual por estado = en el siguiente render). Solo una acción en vuelo.
   const ocupadoRef = useRef(false);
   const [operacionEnCurso, setOperacionEnCurso] = useState(false);
-  // Secuencia anti-stale del análisis (descarta respuestas de selecciones anteriores)
-  const analisisSeqRef = useRef(0);
   const intentarOcupar = useCallback(() => {
     if (ocupadoRef.current) return false;
     ocupadoRef.current = true;
@@ -278,10 +279,19 @@ const MovimientoPorPlantilla: React.FC = () => {
 
   // Producto seleccionado para análisis
   const [selectedItem, setSelectedItem] = useState<DetallePlantillaConteoFisicoDTO | null>(null);
-  const [analisisLoading, setAnalisisLoading] = useState(false);
-  const [analisisError, setAnalisisError] = useState(false);
-  const [analisisData, setAnalisisData] = useState<any[]>([]);
-  const [analisisResumenLoading, setAnalisisResumenLoading] = useState(false);
+  // Carga resiliente por sucursal (cache + timeout + pintado parcial).
+  const {
+    analisisData,
+    analisisLoading,
+    analisisError,
+    analisisResumenLoading,
+    preciosCompetencia,
+    preciosCompetenciaLoading,
+    preciosCompetenciaError,
+    cargarAnalisis,
+    invalidarAnalisis,
+    limpiarAnalisis,
+  } = useAnalisisProducto();
 
   // Modal movimientos posteriores
   const [movimientosModalOpen, setMovimientosModalOpen] = useState(false);
@@ -323,7 +333,7 @@ const MovimientoPorPlantilla: React.FC = () => {
     setLoadingError(false);
     setLoading(true);
     setSelectedItem(null);
-    setAnalisisData([]);
+    limpiarAnalisis();
     try {
       const res = await movimientoApi.obtenerProductosPlantilla(sucursalActiva, plantillaCodigo);
       setProductos(res || []);
@@ -372,82 +382,8 @@ const MovimientoPorPlantilla: React.FC = () => {
     if (!selectedItem) return;
     // Si otra operación está en vuelo, no iniciar un análisis que nacería stale
     if (!intentarOcupar()) return;
-    const seq = ++analisisSeqRef.current;
-    const codigo = selectedItem.codigo;
-    let cancelado = false;
-
-    const SUCURSALES_ANALISIS = [
-      { id: 0, nombre: 'OP' },
-      { id: 1, nombre: 'HR' },
-      { id: 2, nombre: 'VH' },
-    ];
-    const vacio = (s: { id: number; nombre: string }) => ({
-      sucursal: s.id, sucursalNombre: s.nombre, codigo, nombre: '', fecha: null as any, documento: '', cantidad: 0,
-    });
-
-    (async () => {
-      setAnalisisData([]);
-      setAnalisisLoading(true);
-      setAnalisisError(false);
-      try {
-        const results = await Promise.allSettled(
-          SUCURSALES_ANALISIS.map((s) =>
-            entradaAlmacenApi.obtenerUltimasEntradasPorSucursal(s.id, codigo)
-              .then((data) => {
-                if (data && data.length > 0) {
-                  const item = data[0];
-                  return { ...item, sucursal: s.id, sucursalNombre: s.nombre };
-                }
-                return vacio(s);
-              })
-              .catch(() => vacio(s))
-          )
-        );
-        if (cancelado || analisisSeqRef.current !== seq) return;
-        const datos = results
-          .map((r) => (r.status === 'fulfilled' ? r.value : null))
-          .filter((d): d is NonNullable<typeof d> => d !== null);
-        setAnalisisData(datos);
-
-        const conDatos = datos.filter((d) => d?.fecha);
-        if (conDatos.length > 0) {
-          setAnalisisResumenLoading(true);
-          const res = await Promise.allSettled(
-            conDatos.map((item) =>
-              entradaAlmacenApi.obtenerResumenMovimientosPosteriores(
-                item.sucursal, codigo, dayjs(item.fecha).format('YYYYMMDDHHmmss'), item.sucursal
-              )
-                .then((resumen) => ({ sucursal: item.sucursal, resumen }))
-                .catch(() => ({ sucursal: item.sucursal, resumen: null }))
-            )
-          );
-          if (cancelado || analisisSeqRef.current !== seq) return;
-          setAnalisisData((prev) =>
-            prev.map((item) => {
-              const found = res.find((r) => r.status === 'fulfilled' && r.value?.sucursal === item?.sucursal);
-              return found?.status === 'fulfilled' && found.value?.resumen
-                ? { ...item, resumen: found.value.resumen }
-                : item;
-            })
-          );
-        }
-      } catch {
-        if (!cancelado && analisisSeqRef.current === seq) {
-          setAnalisisError(true);
-        }
-      } finally {
-        if (!cancelado && analisisSeqRef.current === seq) {
-          setAnalisisLoading(false);
-          setAnalisisResumenLoading(false);
-        }
-        liberarOcupacion();
-      }
-    })();
-
-    return () => {
-      cancelado = true;
-    };
-  }, [selectedItem, intentarOcupar, liberarOcupacion]);
+    cargarAnalisis(selectedItem.codigo, sucursalActiva).finally(liberarOcupacion);
+  }, [selectedItem, cargarAnalisis, intentarOcupar, liberarOcupacion, sucursalActiva]);
 
   // Ver movimientos posteriores — usa el candado único compartido
   const handleVerMovimientos = useCallback(async (item: any) => {
@@ -501,7 +437,7 @@ const MovimientoPorPlantilla: React.FC = () => {
               {(selectedItem?.producto || '?')[0].toUpperCase()}
             </Avatar>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <Typography.Title level={5} style={{ margin: 0 }}>{toTitleCase(selectedItem?.producto || '')}</Typography.Title>
+              <Typography.Title level={5} style={{ margin: 0, fontSize: 18 }}>{toTitleCase(selectedItem?.producto || '')}</Typography.Title>
               <Typography.Text className="paces-text-secondary" style={{ fontSize: 12 }}>
                 Código: {selectedItem?.codigo}
               </Typography.Text>
@@ -525,168 +461,28 @@ const MovimientoPorPlantilla: React.FC = () => {
         )}
         <Divider style={{ margin: '0 0 16px 0' }} />
 
-        {/* Análisis por sucursal */}
+        {/* Análisis por sucursal (cada sucursal independiente) */}
         {!selectedItem ? (
           <Alert type="info" message="Seleccione un producto para ver su análisis de movimientos." style={{ marginBottom: 16 }} />
-        ) : analisisError ? (
-          <Alert type="error" message="Error al cargar datos" style={{ marginBottom: 16 }}
-            action={<Button size="small" disabled={bloqueado || analisisLoading} onClick={() => { if (!ocupadoRef.current && !bloqueado && selectedItem) setSelectedItem({ ...selectedItem }); }}><ReloadOutlined />Reintentar</Button>} />
-        ) : analisisLoading ? (
-          <Skeleton active paragraph={{ rows: 3 }} style={{ marginBottom: 16 }} />
-        ) : analisisData.length > 0 ? (
-          <>
-            {analisisData.some((d) => d.resumen) && (
-              <div style={{ marginBottom: 12 }}>
-                <Space size={6} style={{ marginBottom: 6 }}>
-                  <BarChartOutlined style={{ color: 'var(--paces-primary)' }} />
-                  <Typography.Text strong style={{ fontSize: 12 }}>
-                    Resumen total
-                  </Typography.Text>
-                </Space>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 16px' }}>
-                  {(() => {
-                    const totales = analisisData.reduce(
-                      (acc: any, item: any) => {
-                        const r = item.resumen;
-                        if (!r) return acc;
-                        return {
-                          ventasSinComponentes: acc.ventasSinComponentes + (r.ventasSinComponentes || 0),
-                          ventasConComponentes: acc.ventasConComponentes + (r.ventasConComponentes || 0),
-                          salidas: acc.salidas + (r.salidas || 0),
-                          devCompra: acc.devCompra + (r.devolucionesCompra || 0),
-                          devVenta: acc.devVenta + (r.devolucionesVenta || 0),
-                        };
-                      },
-                      { ventasSinComponentes: 0, ventasConComponentes: 0, salidas: 0, devCompra: 0, devVenta: 0 }
-                    );
-                    return [
-                      { label: 'Ventas (sin comp.)', value: totales.ventasSinComponentes },
-                      { label: 'Ventas (con comp.)', value: totales.ventasConComponentes },
-                      { label: 'Salidas', value: totales.salidas },
-                      { label: 'Dev. Compra', value: totales.devCompra },
-                      { label: 'Dev. Venta', value: totales.devVenta },
-                    ].map((kpi) => (
-                      <div key={kpi.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                        <Typography.Text style={{ fontSize: 12, color: '#8c8c8c' }}>{kpi.label}</Typography.Text>
-                        <Typography.Text strong style={{ fontSize: 14 }}>
-                          {formatNumber(kpi.value)}
-                        </Typography.Text>
-                      </div>
-                    ));
-                  })()}
-                </div>
-                <Divider style={{ margin: '12px 0 0 0' }} />
-              </div>
-            )}
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {analisisData.map((item: any) => {
-                const SUCURSAL_COLORS: Record<number, { color: string }> = {
-                  0: { color: '#1677ff' },
-                  1: { color: '#52c41a' },
-                  2: { color: '#fa8c16' },
-                };
-                const style = SUCURSAL_COLORS[item.sucursal] || { color: '#556ee6' };
-                const sinRegistro = !item.fecha;
-
-                return (
-                  <Card
-                    key={item.sucursal}
-                    className="paces-card"
-                    size="small"
-                    style={{
-                      borderRadius: 6,
-                      border: '1px solid #f0f0f0',
-                      borderTop: `3px solid ${style.color}`,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <Space>
-                        <ShopOutlined style={{ color: style.color, fontSize: 15 }} />
-                        <Typography.Text strong style={{ fontSize: 13, color: style.color }}>{item.sucursalNombre}</Typography.Text>
-                        {sinRegistro && <Tag color="default" style={{ margin: 0, fontSize: 10 }}>Sin compras</Tag>}
-                      </Space>
-                      {!sinRegistro && (
-                        <Button
-                          type="link"
-                          size="small"
-                          icon={<EyeOutlined />}
-                          disabled={bloqueado || movimientosLoading}
-                          onClick={() => handleVerMovimientos(item)}
-                          style={{ fontSize: 12 }}
-                        >
-                          Ver movimientos
-                        </Button>
-                      )}
-                    </div>
-
-                    {!sinRegistro ? (
-                      <>
-                        <div style={{ marginBottom: 10 }}>
-                          <Typography.Text strong style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
-                            Última compra <Typography.Text strong style={{ fontSize: 13 }}>{item.fecha ? formatDate(item.fecha) : '-'}</Typography.Text>
-                          </Typography.Text>
-                          <div style={{ marginTop: 8 }}>
-                            <Typography.Text style={{ fontSize: 12, color: '#8c8c8c', marginRight: 8 }}>
-                              {item.documento}
-                            </Typography.Text>
-                            <Tag color="blue" style={{ fontSize: 11 }}>{formatNumber(item.cantidad)}</Tag>
-                          </div>
-                        </div>
-
-                        <div style={{ borderTop: '1px dashed #e8e8e8', marginBottom: 10 }} />
-
-                        <div style={{ marginBottom: 10 }}>
-                          <Typography.Text strong style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
-                            Movimientos posteriores
-                          </Typography.Text>
-
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 16px', marginBottom: 6 }}>
-                            {[
-                              { label: 'Ventas (sin comp.)', value: item.resumen?.ventasSinComponentes },
-                              { label: 'Ventas (con comp.)', value: item.resumen?.ventasConComponentes },
-                              { label: 'Salidas', value: item.resumen?.salidas },
-                              { label: 'Dev. Compra', value: item.resumen?.devolucionesCompra },
-                              { label: 'Dev. Venta', value: item.resumen?.devolucionesVenta },
-                            ].map((kpi) => (
-                              <div key={kpi.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                                <Typography.Text style={{ fontSize: 12, color: '#8c8c8c' }}>{kpi.label}</Typography.Text>
-                                {kpi.value !== undefined ? (
-                                  <Typography.Text strong style={{ fontSize: 14, color: style.color }}>
-                                    {formatNumber(kpi.value)}
-                                  </Typography.Text>
-                                ) : analisisResumenLoading ? (
-                                  <Skeleton.Input active size="small" style={{ width: 30, height: 16 }} />
-                                ) : (
-                                  <Typography.Text style={{ fontSize: 13 }}>0</Typography.Text>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-
-                          {item.resumen?.ultimaVentaFecha && (
-                            <Space size={6} style={{ marginTop: 8 }}>
-                              <ClockCircleOutlined style={{ color: '#8c8c8c', fontSize: 11 }} />
-                              <Typography.Text style={{ fontSize: 11, color: '#595959' }}>
-                                Última venta: {formatDate(item.resumen.ultimaVentaFecha)}
-                              </Typography.Text>
-                            </Space>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <Typography.Text className="paces-text-secondary" style={{ fontSize: 12, fontStyle: 'italic' }}>
-                        No hay registros de compra para esta sucursal.
-                      </Typography.Text>
-                    )}
-                  </Card>
-                );
-              })}
-            </div>
-          </>
         ) : (
-          <Alert type="info" message="No se encontraron entradas para este producto" style={{ marginBottom: 16 }} />
+          <AnalisisSucursalesGrid
+            items={analisisData}
+            codigoProducto={selectedItem.codigo}
+            onReintentar={bloqueado || analisisLoading ? undefined : () => {
+              if (!ocupadoRef.current && !bloqueado && selectedItem) {
+                invalidarAnalisis(selectedItem.codigo);
+                setSelectedItem({ ...selectedItem });
+              }
+            }}
+            onVerMovimientos={handleVerMovimientos}
+            verMovimientosDisabled={bloqueado || movimientosLoading}
+          />
         )}
+        <PreciosCompetenciaCard
+          data={preciosCompetencia}
+          loading={preciosCompetenciaLoading}
+          error={preciosCompetenciaError}
+        />
       </div>
     </Card>
   );
@@ -774,9 +570,12 @@ const MovimientoPorPlantilla: React.FC = () => {
             <div style={{ fontSize: 14, marginBottom: 6 }}>Plantilla</div>
             <Space.Compact style={{ width: '100%' }}>
               <Input
-                disabled
+                disabled={bloqueado}
+                readOnly
                 value={plantillaCodigo}
                 placeholder="Seleccione una plantilla"
+                style={{ cursor: bloqueado ? 'not-allowed' : 'pointer' }}
+                onClick={() => { if (!ocupadoRef.current && !bloqueado) setModalVisible(true); }}
               />
               <Button
                 icon={<SearchOutlined />}
